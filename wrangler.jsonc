@@ -1,0 +1,39 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "sunny-footwear",
+	"compatibility_date": "2026-09-04",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference service binding, the service name must match the worker name
+			// see https://opennext.js.org/cloudflare/caching
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "sunny-footwear"
+		}
+	],
+	"images": {
+		// Enable image optimization
+		// see https://opennext.js.org/cloudflare/howtos/image
+		"binding": "IMAGES"
+	},
+	"d1_databases": [
+		{
+			// User accounts (email + password auth).
+			// Setup:
+			//   1) wrangler d1 create sunny-footwear-auth   (copy the returned database_id below)
+			//   2) wrangler d1 execute sunny-footwear-auth --file=./migrations/0001_create_users.sql
+			//   For local dev the first step can be skipped (run the migration with --local).
+			"binding": "DB",
+			"database_name": "sunny-footwear-auth",
+			"database_id": "REPLACE_WITH_REAL_D1_DATABASE_ID"
+		}
+	]
+}

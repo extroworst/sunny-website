@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+@theme {
+  /* --- Sunny "For Every Move" palette --- */
+  --color-fog: #f2f1ec;
+  --color-paper: #f7f6f2;
+  --color-porcelain: #ffffff;
+  --color-stage: #f3f2ed;
+  --color-ink: #131312;
+  --color-ink-soft: #55534c;
+  --color-faint: #a7a49b;
+  --color-line: #e6e4db;
+  --color-line-strong: #d8d5ca;
+  --color-sun: #ef1626;
+  --color-sun-deep: #b80d1b;
+  --color-night: #0e0e0d;
+  --color-night-soft: #171716;
+  --color-cream: #fbfaf6;
+
+  /* Legacy aliases so migrated components resolve to the new palette */
+  --color-accent: var(--color-sun);
+  --color-accent-deep: var(--color-sun-deep);
+  --color-muted: var(--color-ink-soft);
+
+  /* Type system: Anton = condensed display, Manrope = UI copy */
+  --font-display: var(--font-anton), "Arial Narrow", ui-sans-serif, sans-serif;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+
+  --tracking-display: -0.015em;
+  --tracking-label: 0.22em;
+
+  --animate-marquee: marquee 30s linear infinite;
+  --animate-rise: rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.7s ease both;
+  --animate-kenburns: kenburns 14s ease-out both;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes rise {
+    from { transform: translateY(110%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes kenburns {
+    from { transform: scale(1.08); }
+    to { transform: scale(1); }
+  }
+}
+
+html,
+body {
+  scroll-behavior: auto;
+  /* Viewport guard: the document must never be wider than the viewport.
+     `clip` (rather than `hidden`) does NOT create a scroll container, so
+     position:sticky inside the page keeps working and the scrollWidth stays
+     equal to the viewport. `hidden` is kept as a fallback for older engines. */
+  overflow-x: clip;
+  max-width: 100%;
+}
+@supports not (overflow: clip) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+}
+
+body {
+  background-color: var(--color-fog);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-sun);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sun);
+  outline-offset: 3px;
+}
+
+/* ---------- Lenis smooth scroll ---------- */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* ---------- Custom cursor (fine pointers only) ---------- */
+@media (hover: hover) and (pointer: fine) {
+  html.has-cursor,
+  html.has-cursor * {
+    cursor: none !important;
+  }
+  html.has-cursor input,
+  html.has-cursor textarea,
+  html.has-cursor select {
+    cursor: auto !important;
+  }
+}
+
+/* ---------- Shared primitives ---------- */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizontal rails: the scroll container itself is already isolated from
+   document layout (overflow-x:auto), so the track never widens the page. */
+.horizontal-rail {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+.horizontal-rail,
+.horizontal-rail * {
+  -webkit-user-drag: none;
+}
+.horizontal-rail.dragging,
+.horizontal-rail.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.horizontal-rail.dragging {
+  scroll-snap-type: none;
+}
+
+/* Floating studio product: near-white backgrounds vanish over --stage */
+.blend-stage {
+  mix-blend-mode: multiply;
+}
+
+/* Editorial text outline (border-only type) */
+.text-outline {
+  -webkit-text-stroke: 1.5px var(--color-ink);
+  color: transparent;
+}
+.text-outline-fog {
+  -webkit-text-stroke: 1.5px rgba(242, 241, 236, 0.5);
+  color: transparent;
+}
+
+/* Reveal-mask helper: clips overflow for line-by-line type reveals */
+.mask-line {
+  display: block;
+  overflow: hidden;
+}
+.mask-line > span {
+  display: block;
+  animation: rise 1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+
+/* Marquee pauses when requested */
+@media (prefers-reduced-motion: reduce) {
+  .pause-on-reduce {
+    animation-play-state: paused;
+  }
+}
+
+/* Subtle film grain for dark sections (tiny, GPU-cheap) */
+.grain {
+  position: relative;
+}
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>");
+}
