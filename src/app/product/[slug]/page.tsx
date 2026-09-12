@@ -5,7 +5,8 @@ import { ProductRail } from "@/components/product/ProductRail";
 import { RecentlyViewedRail } from "@/components/product/RecentlyViewedRail";
 import { ProductJsonLd } from "@/components/product/ProductJsonLd";
 import { Container, Eyebrow } from "@/components/ui";
-import { getProductBySlug, relatedProducts, ALL as products } from "@/lib/products";
+import { relatedProducts, ALL as products } from "@/lib/products";
+import { getStorefrontProductBySlug } from "@/lib/server/catalog";
 import { brand } from "@/lib/brand";
 import type { Product } from "@/lib/data.gen";
 
@@ -19,7 +20,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getStorefrontProductBySlug(slug);
   if (!product) return { title: "Product not found" };
   const url = `${`https://${brand.website}`}/product/${product.slug}`;
   return {
@@ -41,7 +42,7 @@ export default async function ProductPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getStorefrontProductBySlug(slug);
   if (!product) notFound();
 
   const related = relatedProducts(product);

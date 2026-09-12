@@ -7,10 +7,9 @@
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-/* ------------------------------------------------------------------ */
-/*  Row type mirrors the SQL schema                                    */
-/* ------------------------------------------------------------------ */
+export type UserRole = "ADMIN" | "CUSTOMER";
 
+/** Row type mirrors the SQL schema */
 export type D1User = {
   id: string;
   first_name: string;
@@ -20,16 +19,23 @@ export type D1User = {
   phone: string | null;
   created_at: string;
   updated_at: string;
-};
+  role: UserRole;
+  is_active: number;
+} & Record<string, unknown>;
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                           */
 /* ------------------------------------------------------------------ */
 
-function db() {
+export function db() {
   const { env } = getCloudflareContext();
   if (!env.DB) throw new Error("D1 binding `DB` is not configured.");
   return env.DB;
+}
+
+/** Prepare a bound statement, usable standalone or inside db().batch([...]). */
+export function stmt(query: string, ...values: unknown[]) {
+  return db().prepare(query).bind(...values);
 }
 
 function makeId(): string {
@@ -75,6 +81,8 @@ export async function createUser(input: {
     phone: input.phone?.trim() || null,
     created_at: now,
     updated_at: now,
+    role: "CUSTOMER",
+    is_active: 1,
   };
   await db()
     .prepare(
@@ -107,5 +115,28 @@ export function toPublicUser(row: D1User) {
     email: row.email,
     phone: row.phone ?? undefined,
     createdAt: row.created_at,
+    role: row.role ?? "CUSTOMER",
   };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Admin user helpers                                                */
+/* ------------------------------------------------------------------ */
+
+export async function setUserRole(
+  id: string,
+  role: UserRole,
+  isActive: number,
+): Promise<void> {
+  await db()
+    .prepare("UPDATE users SET role = ?, is_active = ?, updated_at = ? WHERE id = ?")
+    .bind(role, isActive, new Date().toISOString(), id)
+    .run();
+}
+
+export async function listAdminUsers(): Promise<D1User[]> {
+  const { results } = await db()
+    .prepare("SELECT * FROM users WHERE role = 'ADMIN' ORDER BY created_at ASC")
+    .all<D1User>();
+  return results ?? [];
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ShopClient } from "@/components/shop/ShopClient";
-import { PRODUCT_COUNT } from "@/lib/products";
+import { getStorefrontCatalog } from "@/lib/server/catalog";
 
 export const metadata: Metadata = {
   title: "Shop All Products",
@@ -9,7 +9,8 @@ export const metadata: Metadata = {
     "Browse the full Sunny Footwear collection — sliders, flip-flops, sneakers, sandals and school shoes for men, women and kids.",
 };
 
-export default function ShopPage() {
+export default async function ShopPage() {
+  const catalog = await getStorefrontCatalog();
   return (
     <Suspense
       fallback={
@@ -23,7 +24,7 @@ export default function ShopPage() {
         </div>
       }
     >
-      <ShopClient total={PRODUCT_COUNT} />
+      <ShopClient products={catalog} total={catalog.length} />
     </Suspense>
   );
 }

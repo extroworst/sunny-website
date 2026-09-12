@@ -11,6 +11,7 @@ import { MobileMenu } from "@/components/site/MobileMenu";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { Cursor } from "@/components/Cursor";
 import { Intro } from "@/components/Intro";
+import { ChromeGuard } from "@/components/site/ChromeGuard";
 
 const display = Anton({
   subsets: ["latin"],
@@ -70,15 +71,17 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${display.variable} ${sans.variable} font-sans antialiased`}>
         <Providers>
-          <SmoothScroll />
-          <Cursor />
-          <Intro />
-          <Header />
+          <ChromeGuard>
+            <SmoothScroll />
+            <Cursor />
+            <Intro />
+            <Header />
+            <Footer />
+            <CartDrawer />
+            <SearchOverlay />
+            <MobileMenu />
+          </ChromeGuard>
           <main id="skip-to-content">{children}</main>
-          <Footer />
-          <CartDrawer />
-          <SearchOverlay />
-          <MobileMenu />
         </Providers>
       </body>
     </html>

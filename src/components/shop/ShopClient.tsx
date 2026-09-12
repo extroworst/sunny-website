@@ -7,9 +7,7 @@ import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   filterProducts,
-  allTypes,
-  allSizeOptions,
-  allColorOptions,
+  ALL as staticProductsList,
   capitalize,
   type SortKey,
 } from "@/lib/products";
@@ -117,7 +115,13 @@ const DEFAULT_STATE: FilterState = {
   sort: "featured",
 };
 
-export function ShopClient({ total }: { total: number }) {
+export function ShopClient({
+  products: catalog,
+  total,
+}: {
+  products?: Product[];
+  total?: number;
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -128,6 +132,25 @@ export function ShopClient({ total }: { total: number }) {
   const [mobileSort, setMobileSort] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
+
+  // Catalog is the server-merged static + admin catalog when provided,
+  // otherwise the static catalog (identical behaviour to before).
+  const allProducts: Product[] = catalog ?? staticProductsList;
+
+  const allTypes = useMemo(
+    () => [...new Set(allProducts.map((p) => p.type))].sort(),
+    [allProducts],
+  );
+  const allSizeOptions = useMemo(
+    () => [...new Set(allProducts.flatMap((p) => p.sizes))].sort(
+      (a, b) => Number(a.match(/\d+/) ?? 0) - Number(b.match(/\d+/) ?? 0) || a.localeCompare(b),
+    ),
+    [allProducts],
+  );
+  const allColorOptions = useMemo(
+    () => [...new Set(allProducts.flatMap((p) => p.colors))].sort(),
+    [allProducts],
+  );
 
   // Derive the authoritative filter state from the URL (single source of truth).
   const state = useMemo<FilterState>(
@@ -163,7 +186,7 @@ export function ShopClient({ total }: { total: number }) {
       maxPrice: priceStep?.max ?? undefined,
       badge: (state.badge as "new" | "best") || undefined,
       sort: (state.sort as SortKey) || "featured",
-    });
+    }, allProducts);
     if (group === "bestsellers") return base.filter((p) => p.bestseller);
     if (group === "shoes") return base.filter((p) => p.type === "Shoes");
     return base;
@@ -440,7 +463,7 @@ export function ShopClient({ total }: { total: number }) {
       ) : null}
 
       <div className="mx-auto mt-6 w-full max-w-[1500px] px-6 sm:px-8 lg:px-14">
-        <ResultsGrid key={gridKey} products={products} total={total} pending={isPending} onClear={clearAll} />
+        <ResultsGrid key={gridKey} products={products} total={total ?? 0} pending={isPending} onClear={clearAll} />
       </div>
 
       {/* Desktop filter drawer (right) */}
@@ -583,7 +606,7 @@ export function ShopClient({ total }: { total: number }) {
       maxPrice: priceStep?.max ?? undefined,
       badge: (d.badge as "new" | "best") || undefined,
       sort: (state.sort as SortKey) || "featured",
-    });
+    }, allProducts);
     return group === "bestsellers" ? base.filter((p) => p.bestseller).length : group === "shoes" ? base.filter((p) => p.type === "Shoes").length : base.length;
   }
 }

@@ -184,53 +184,53 @@ export function typeMatchesFilter(typeSlug: string, productType: string): boolea
   return TYPE_ALIASES[typeSlug]?.some((t) => t === productType) ?? false;
 }
 
-export function filterProducts(filters: FilterState): Product[] {
-  let list = ALL;
+export function filterProducts(filters: FilterState, list: readonly Product[] = ALL): Product[] {
+  let result: Product[] = [...list];
   if (filters.gender) {
     const want = filters.gender === "men" ? "Men" : filters.gender === "women" ? "Women" : "Kids";
-    list = list.filter((p) => p.gender === want);
+    result = result.filter((p) => p.gender === want);
   }
   if (filters.type) {
-    list = list.filter((p) => typeMatchesFilter(filters.type!, p.type));
+    result = result.filter((p) => typeMatchesFilter(filters.type!, p.type));
   } else if (filters.gender) {
     const types = rawTypes(filters.gender);
-    if (types) list = list.filter((p) => types.includes(p.type));
+    if (types) result = result.filter((p) => types.includes(p.type));
   }
   if (filters.q) {
     const q = filters.q.toLowerCase();
-    list = list.filter((p) => searchHaystack(p).includes(q));
+    result = result.filter((p) => searchHaystack(p).includes(q));
   }
   if (filters.size) {
-    list = list.filter((p) => p.sizes.some((s) => formatSize(s) === filters.size));
+    result = result.filter((p) => p.sizes.some((s) => formatSize(s) === filters.size));
   }
   if (filters.color) {
-    list = list.filter((p) => p.colors.some((c) => c === filters.color));
+    result = result.filter((p) => p.colors.some((c) => c === filters.color));
   }
   if (typeof filters.maxPrice === "number") {
     const cap = filters.maxPrice;
-    list = list.filter((p) => p.price <= cap);
+    result = result.filter((p) => p.price <= cap);
   }
-  if (filters.badge === "new") list = list.filter((p) => p.isNew);
-  if (filters.badge === "best") list = list.filter((p) => p.bestseller);
+  if (filters.badge === "new") result = result.filter((p) => p.isNew);
+  if (filters.badge === "best") result = result.filter((p) => p.bestseller);
 
   switch (filters.sort) {
     case "price-asc":
-      list = [...list].sort((a, b) => a.price - b.price);
+      result = [...result].sort((a, b) => a.price - b.price);
       break;
     case "price-desc":
-      list = [...list].sort((a, b) => b.price - a.price);
+      result = [...result].sort((a, b) => b.price - a.price);
       break;
     case "latest":
-      list = [...list].sort((a, b) => b.id - a.id);
+      result = [...result].sort((a, b) => b.id - a.id);
       break;
     case "popular":
-      list = [...list].sort((a, b) => Number(b.bestseller) - Number(a.bestseller) || b.id - a.id);
+      result = [...result].sort((a, b) => Number(b.bestseller) - Number(a.bestseller) || b.id - a.id);
       break;
     case "featured":
     default:
-      list = [...list].sort((a, b) => Number(b.bestseller) - Number(a.bestseller) || b.id - a.id);
+      result = [...result].sort((a, b) => Number(b.bestseller) - Number(a.bestseller) || b.id - a.id);
   }
-  return list;
+  return result;
 }
 
 /** Distinct size chips ("UK 6", "UK 8K"…) sorted small → large. */

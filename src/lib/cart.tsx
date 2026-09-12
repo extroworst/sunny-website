@@ -268,10 +268,16 @@ export { getProductBySlug as getProductById };
 // Cart validation helpers used before checkout.
 export function validateCartLine(line: CartLine): { valid: boolean; reason?: string } {
   if (!line?.id) return { valid: false, reason: "Missing product." };
-  const product = getProductBySlug(line.slug);
-  if (!product) return { valid: false, reason: "This product is no longer available." };
-  if (!(product.price > 0)) return { valid: false, reason: "This product has no price." };
+  if (!(line.price > 0)) return { valid: false, reason: "This product has no price." };
   if (!(line.qty >= 1)) return { valid: false, reason: "Quantity must be at least 1." };
+  if (!line.slug) return { valid: false, reason: "Missing product reference." };
+
+  const product = getProductBySlug(line.slug);
+  if (!product) {
+    // Admin-managed products live in D1 and are validated at purchase time
+    // server-side; the browser only needs basic sanity checks here.
+    return { valid: true };
+  }
   if (product.sizes.length > 0 && (!line.size || !product.sizes.includes(line.size))) {
     return { valid: false, reason: "Please pick a valid size." };
   }

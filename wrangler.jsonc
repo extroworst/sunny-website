@@ -30,10 +30,19 @@
 			// Setup:
 			//   1) wrangler d1 create sunny-footwear-auth   (copy the returned database_id below)
 			//   2) wrangler d1 execute sunny-footwear-auth --file=./migrations/0001_create_users.sql
-			//   For local dev the first step can be skipped (run the migration with --local).
+			//   3) wrangler d1 execute sunny-footwear-auth --file=./migrations/0002_admin_portal.sql
+			//   For local dev the first step can be skipped (run the migrations with --local).
 			"binding": "DB",
 			"database_name": "sunny-footwear-auth",
 			"database_id": "REPLACE_WITH_REAL_D1_DATABASE_ID"
+		}
+	],
+	"r2_buckets": [
+		{
+			// Admin-uploaded product images.
+			// Manual setup (once): wrangler r2 bucket create sunny-media
+			"binding": "MEDIA_BUCKET",
+			"bucket_name": "sunny-media"
 		}
 	]
 }
