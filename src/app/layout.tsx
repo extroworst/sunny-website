@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Anton, Manrope } from "next/font/google";
+import { Manrope } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { brand } from "@/lib/brand";
@@ -12,13 +12,6 @@ import { SmoothScroll } from "@/components/SmoothScroll";
 import { Cursor } from "@/components/Cursor";
 import { Intro } from "@/components/Intro";
 import { ChromeGuard } from "@/components/site/ChromeGuard";
-
-const display = Anton({
-  subsets: ["latin"],
-  weight: "400",
-  variable: "--font-anton",
-  display: "swap",
-});
 
 const sans = Manrope({
   subsets: ["latin"],
@@ -59,7 +52,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f2f1ec",
+  themeColor: "#f5f3ee",
   width: "device-width",
   initialScale: 1,
 };
@@ -69,19 +62,21 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${display.variable} ${sans.variable} font-sans antialiased`}>
+      <body className={`${sans.variable} font-sans antialiased`}>
         <Providers>
           <ChromeGuard>
             <SmoothScroll />
             <Cursor />
             <Intro />
             <Header />
-            <Footer />
             <CartDrawer />
             <SearchOverlay />
             <MobileMenu />
           </ChromeGuard>
-          <main id="skip-to-content">{children}</main>
+          <main id="skip-to-content" className="min-w-0">{children}</main>
+          <ChromeGuard>
+            <Footer />
+          </ChromeGuard>
         </Providers>
       </body>
     </html>

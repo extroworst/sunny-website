@@ -7,7 +7,6 @@
  * and is checked on every request against the signed session cookie.
  */
 
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { verifySession, SESSION_COOKIE } from "./session";
 import { findUserById } from "./db";
 import type { D1User, UserRole } from "./db";
@@ -22,11 +21,17 @@ export function isAdminUser(user: D1User | null | undefined): boolean {
   );
 }
 
-/** Resolve the D1 binding (throws if not configured). */
-function db() {
-  const { env } = getCloudflareContext();
-  if (!env.DB) throw new Error("D1 binding `DB` is not configured.");
-  return env.DB;
+/**
+ * Resolve an admin from a verified session subject (real D1 users only).
+ */
+export async function resolveAdminFromSubject(sub: string): Promise<D1User | null> {
+  try {
+    const user = await findUserById(sub);
+    if (!isAdminUser(user)) return null;
+    return user;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -42,14 +47,7 @@ export async function getAdmin(request: Request): Promise<D1User | null> {
   if (!token) return null;
   const session = await verifySession(token);
   if (!session) return null;
-
-  try {
-    const user = await findUserById(session.sub);
-    if (!isAdminUser(user)) return null;
-    return user;
-  } catch {
-    return null;
-  }
+  return resolveAdminFromSubject(session.sub);
 }
 
 /** Convenience wrapper for API routes: 401 when not an admin. */

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800" viewBox="0 0 640 800" fill="none" role="img" aria-label="Sunny placeholder">
+  <rect width="640" height="800" fill="#F3EFE6" />
+  <g stroke="#1B1B1B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.22">
+    <path d="M170 460 C 180 400, 240 360, 320 350 C 400 360, 460 400, 470 460 L 470 540 C 470 560, 440 560, 420 540 L 410 480 C 380 440, 260 440, 230 480 L 220 540 C 200 560, 170 560, 170 540 Z" />
+    <path d="M230 480 C 260 455, 380 455, 410 480" />
+    <path d="M240 500 C 265 480, 375 480, 400 500" />
+    <path d="M250 520 C 275 505, 365 505, 390 520" />
+  </g>
+  <path d="M320 352 L 395 208" stroke="#1B1B1B" stroke-width="6" stroke-linecap="round" />
+  <circle cx="395" cy="208" r="10" fill="#1B1B1B" />
+  <path d="M320 352 L 245 208" stroke="#F0A500" stroke-width="6" stroke-linecap="round" />
+  <circle cx="245" cy="208" r="10" fill="#F0A500" />
+  <text x="320" y="620" text-anchor="middle" font-family="system-ui, sans-serif" font-size="30" letter-spacing="10" fill="#1B1B1B" opacity="0.35">SUNNY</text>
+</svg>

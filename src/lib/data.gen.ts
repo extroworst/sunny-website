@@ -21,6 +21,18 @@ export type Product = {
   badge?: "New" | "Best";
   isNew: boolean;
   bestseller: boolean;
+  /** Homepage / merchandising featured flag (admin-managed). */
+  featured?: boolean;
+  /** Higher values sort first among active products on the storefront. */
+  priority?: number;
+  /**
+   * Per-size stock for admin-managed (D1) products. Keyed by the raw size
+   * string used in `sizes`. Absent on static catalog products, which are
+   * treated as always in stock. A zero value means that specific size is
+   * sold out; when every size is zero (or the map is empty) the product is
+   * OUT OF STOCK.
+   */
+  stockBySize?: Record<string, number>;
 };
 
 export const products: Product[] = [

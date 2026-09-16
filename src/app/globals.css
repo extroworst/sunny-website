@@ -1,29 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  /* --- Sunny "For Every Move" palette --- */
-  --color-fog: #f2f1ec;
-  --color-paper: #f7f6f2;
+  /* --- Sunny editorial palette (premium / minimal) --- */
+  --color-fog: #f5f3ee;
+  --color-paper: #ffffff;
   --color-porcelain: #ffffff;
-  --color-stage: #f3f2ed;
-  --color-ink: #131312;
-  --color-ink-soft: #55534c;
-  --color-faint: #a7a49b;
-  --color-line: #e6e4db;
-  --color-line-strong: #d8d5ca;
+  --color-stage: #efece6;
+  --color-ink: #111111;
+  --color-ink-soft: #5f5d58;
+  --color-faint: #9a9790;
+  --color-line: #e8e5de;
+  --color-line-strong: #d9d5cc;
   --color-sun: #ef1626;
   --color-sun-deep: #b80d1b;
-  --color-night: #0e0e0d;
-  --color-night-soft: #171716;
-  --color-cream: #fbfaf6;
+  --color-night: #111111;
+  --color-night-soft: #1a1a1a;
+  --color-cream: #f5f3ee;
 
-  /* Legacy aliases so migrated components resolve to the new palette */
+  /* Legacy aliases */
   --color-accent: var(--color-sun);
   --color-accent-deep: var(--color-sun-deep);
   --color-muted: var(--color-ink-soft);
 
-  /* Type system: Anton = condensed display, Manrope = UI copy */
-  --font-display: var(--font-anton), "Arial Narrow", ui-sans-serif, sans-serif;
+  /* One modern sans for UI + editorial weight hierarchy */
+  --font-display: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
 
   --tracking-display: -0.015em;
@@ -129,6 +129,7 @@ html.lenis body {
 .horizontal-rail {
   touch-action: pan-x pan-y;
   overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
   -webkit-tap-highlight-color: transparent;
 }
 .horizontal-rail,

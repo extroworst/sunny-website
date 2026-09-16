@@ -134,6 +134,17 @@ export async function setUserRole(
     .run();
 }
 
+/** Reset a user's password hash (admin bootstrap / recovery). */
+export async function updateUserPassword(
+  id: string,
+  passwordHash: string,
+): Promise<void> {
+  await db()
+    .prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
+    .bind(passwordHash, new Date().toISOString(), id)
+    .run();
+}
+
 export async function listAdminUsers(): Promise<D1User[]> {
   const { results } = await db()
     .prepare("SELECT * FROM users WHERE role = 'ADMIN' ORDER BY created_at ASC")

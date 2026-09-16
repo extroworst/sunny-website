@@ -1,9 +1,11 @@
 /**
- * Order model + local persistence.
+ * Order model + persistence.
  *
- * Orders are stored in the browser (localStorage) today — there is no backend.
- * All interfaces below are shaped for a future database/API so Phase 3 can swap
- * the storage layer without touching consumers.
+ * Orders are created in the browser (localStorage) and mirrored to the
+ * server via POST /api/orders (submitOrderToServer) so the admin portal —
+ * which reads the D1 `orders` table — sees every purchase. The local copy
+ * remains the source of truth for the success page and tracking until the
+ * Phase 3 gateway makes the server authoritative.
  */
 import { useEffect, useState } from "react";
 import type { CartLine } from "./cart";
@@ -165,6 +167,35 @@ export function saveOrder(order: Order): void {
   if (idx >= 0) orders[idx] = order;
   else orders.unshift(order);
   persistOrders(orders);
+}
+
+/**
+ * Mirror a locally-created order to the server (POST /api/orders) so it
+ * appears in the admin portal. Best-effort: resolves false (never throws)
+ * when the server is unreachable — the local order remains the source of
+ * truth for the success page and tracking until the gateway phase.
+ */
+export async function submitOrderToServer(order: Order): Promise<boolean> {
+  try {
+    const res = await fetch("/api/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        orderId: order.orderId,
+        customer: order.customer,
+        shippingAddress: order.shippingAddress,
+        items: order.items,
+        subtotal: order.subtotal,
+        shipping: order.shipping,
+        discount: order.discount,
+        total: order.total,
+        notes: order.notes,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function getOrder(orderId: string): Order | null {

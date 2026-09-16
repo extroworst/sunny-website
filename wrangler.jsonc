@@ -34,15 +34,15 @@
 			//   For local dev the first step can be skipped (run the migrations with --local).
 			"binding": "DB",
 			"database_name": "sunny-footwear-auth",
-			"database_id": "REPLACE_WITH_REAL_D1_DATABASE_ID"
+			"database_id": "bd55a0d8-f909-419a-b346-a7c1bb95d54e"
 		}
 	],
-	"r2_buckets": [
-		{
-			// Admin-uploaded product images.
-			// Manual setup (once): wrangler r2 bucket create sunny-media
-			"binding": "MEDIA_BUCKET",
-			"bucket_name": "sunny-media"
-		}
-	]
+	// r2_buckets temporarily REMOVED so the worker can deploy while R2 is
+	// still disabled on the account (API 10042). Once R2 is enabled in the
+	// Cloudflare dashboard, uncomment the block below, run
+	// `wrangler r2 bucket create sunny-media`, then redeploy AND set the
+	// server-side flag R2_ENABLED=true (wrangler secret put R2_ENABLED / .dev.vars):
+	// "r2_buckets": [
+	//   { "binding": "MEDIA_BUCKET", "bucket_name": "sunny-media" }
+	// ]
 }

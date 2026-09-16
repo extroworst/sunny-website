@@ -124,6 +124,23 @@ const [shopOpen, setShopOpen] = useState(false);
               animate="show"
               className="flex flex-col"
             >
+              {/* Quick gender — thumb-friendly primary discovery */}
+              <motion.li variants={item} className="border-b border-fog/10 py-5">
+                <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.3em] text-fog/40">Shop by</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {SHOP_GROUPS.map((g) => (
+                    <Link
+                      key={g.name}
+                      href={g.href}
+                      onClick={() => setMenuOpen(false)}
+                      className="flex min-h-12 items-center justify-center border border-fog/20 font-display text-lg uppercase tracking-tight text-fog transition-colors active:border-sun active:text-sun"
+                    >
+                      {g.name}
+                    </Link>
+                  ))}
+                </div>
+              </motion.li>
+
               {/* Shop by gender — expandable */}
               <motion.li key="shop" variants={item} className="border-b border-fog/10">
 <button

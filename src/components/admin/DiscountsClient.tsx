@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, Badge, Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Input, PageHeader, Select, Spinner, Toggle, useToast } from "./ui";
-import { cn } from "@/lib/cn";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { api, Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, PageHeader, Select, Spinner, Table, Td, Th, Toggle, useToast } from "./ui";
 
 type Disc = {
   id: string;
@@ -92,57 +92,82 @@ export function DiscountsClient() {
       <PageHeader
         title="Discounts"
         description="Coupon codes for the storefront checkout."
-        actions={<Button onClick={openNew}>+ New discount</Button>}
+        actions={<Button onClick={openNew}><Plus className="size-4" aria-hidden /> New discount</Button>}
       />
 
       <Card>
         {rows.length === 0 ? (
           <EmptyState title="No discounts yet" />
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Code</th>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Value</th>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Usage</th>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Valid</th>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Status</th>
-                <th className="border-b border-line px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <ul className="divide-y divide-line md:hidden">
               {rows.map((d) => (
-                <tr key={d.id} className="hover:bg-stage/50">
-                  <td className="border-b border-line px-3 py-3 font-mono text-sm font-bold uppercase text-ink">{d.code}</td>
-                  <td className="border-b border-line px-3 py-3 tabular-nums text-ink-soft">
-                    {d.type === "percent" ? `${d.value}%` : `₹${d.value}`}
-                  </td>
-                  <td className="border-b border-line px-3 py-3 tabular-nums text-ink-soft">
-                    {d.usage_count}{d.usage_limit ? ` / ${d.usage_limit}` : ""}
-                  </td>
-                  <td className="border-b border-line px-3 py-3 text-xs text-ink-soft">
-                    {d.min_order ? `min ₹${d.min_order} · ` : ""}
-                    {d.starts_at ? new Date(d.starts_at).toLocaleDateString() : "any"} → {d.ends_at ? new Date(d.ends_at).toLocaleDateString() : "∞"}
-                  </td>
-                  <td className="border-b border-line px-3 py-3"><Badge tone={d.active === 1 ? "green" : "neutral"}>{d.active === 1 ? "active" : "inactive"}</Badge></td>
-                  <td className="border-b border-line px-3 py-3 text-right">
-                    <IconButton title="Edit" onClick={() => openEdit(d)}>✎</IconButton>
-                    <IconButton title="Delete" className="ml-1 hover:border-red-300 hover:text-red-600" onClick={() => setToDelete(d)}>✕</IconButton>
-                  </td>
-                </tr>
+                <li key={d.id} className="flex items-center justify-between gap-2 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-sm font-bold uppercase text-ink">{d.code}</p>
+                    <p className="text-xs tabular-nums text-ink-soft">
+                      {d.type === "percent" ? `${d.value}%` : `₹${d.value}`} · used {d.usage_count}{d.usage_limit ? ` / ${d.usage_limit}` : ""}
+                    </p>
+                    <div className="mt-1">
+                      <Badge tone={d.active === 1 ? "green" : "neutral"}>{d.active === 1 ? "active" : "inactive"}</Badge>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <IconButton title="Edit" aria-label={`Edit ${d.code}`} onClick={() => openEdit(d)}><Pencil aria-hidden /></IconButton>
+                    <IconButton title="Delete" aria-label={`Delete ${d.code}`} className="hover:border-red-300 hover:text-red-600" onClick={() => setToDelete(d)}><Trash2 aria-hidden /></IconButton>
+                  </div>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+            <div className="hidden md:block">
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Code</Th>
+                    <Th>Value</Th>
+                    <Th>Usage</Th>
+                    <Th>Valid</Th>
+                    <Th>Status</Th>
+                    <Th className="text-right">Actions</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((d) => (
+                    <tr key={d.id} className="hover:bg-stage/50">
+                      <Td className="font-mono font-bold uppercase text-ink">{d.code}</Td>
+                      <Td className="tabular-nums text-ink-soft">
+                        {d.type === "percent" ? `${d.value}%` : `₹${d.value}`}
+                      </Td>
+                      <Td className="tabular-nums text-ink-soft">
+                        {d.usage_count}{d.usage_limit ? ` / ${d.usage_limit}` : ""}
+                      </Td>
+                      <Td className="text-xs text-ink-soft">
+                        {d.min_order ? `min ₹${d.min_order} · ` : ""}
+                        {d.starts_at ? new Date(d.starts_at).toLocaleDateString() : "any"} → {d.ends_at ? new Date(d.ends_at).toLocaleDateString() : "∞"}
+                      </Td>
+                      <Td><Badge tone={d.active === 1 ? "green" : "neutral"}>{d.active === 1 ? "active" : "inactive"}</Badge></Td>
+                      <Td className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <IconButton title="Edit" onClick={() => openEdit(d)}><Pencil aria-hidden /></IconButton>
+                          <IconButton title="Delete" className="hover:border-red-300 hover:text-red-600" onClick={() => setToDelete(d)}><Trash2 aria-hidden /></IconButton>
+                        </div>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          </>
         )}
       </Card>
 
-      {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-night/50" onClick={() => setModal(false)} />
-          <div className="relative w-full max-w-md rounded-lg border border-line bg-porcelain p-5">
-            <h3 className="font-display text-lg text-ink">{editing ? "Edit discount" : "New discount"}</h3>
-            <div className="mt-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+      <Dialog
+        open={modal}
+        onClose={() => setModal(false)}
+        title={editing ? "Edit discount" : "New discount"}
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Code">
                   <Input
                     value={form.code}
@@ -177,13 +202,11 @@ export function DiscountsClient() {
                 </div>
               </div>
             </div>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="ghost" onClick={() => setModal(false)}>Cancel</Button>
               <Button onClick={save} loading={busy}>{editing ? "Save changes" : "Create"}</Button>
             </div>
-          </div>
-        </div>
-      )}
+      </Dialog>
 
       <ConfirmDialog
         open={Boolean(toDelete)}

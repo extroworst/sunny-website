@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, CircleX, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /* ------------------------------------------------------------------ */
@@ -22,8 +24,8 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
-        size === "sm" ? "h-8 px-3 text-xs" : "h-10 px-4 text-sm",
+        "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
+        size === "sm" ? "min-h-9 px-3 py-1.5 text-xs" : "px-4 py-2.5 text-sm",
         variant === "primary" && "bg-sun text-white hover:bg-sun-deep",
         variant === "danger" && "bg-sun text-white hover:bg-sun-deep",
         variant === "secondary" && "bg-ink text-white hover:bg-night",
@@ -48,7 +50,7 @@ export function IconButton({
   return (
     <button
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-md border border-line bg-porcelain text-ink-soft transition-colors hover:text-ink hover:border-ink disabled:opacity-40",
+        "inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line bg-porcelain text-ink-soft transition-colors hover:text-ink hover:border-ink disabled:opacity-40 [&_svg]:size-4",
         className,
       )}
       {...props}
@@ -78,23 +80,65 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 pb-5">
-      <div>
-        <h1 className="font-display text-2xl tracking-tight text-ink">{title}</h1>
+    <div className="flex flex-col gap-3 pb-5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="font-display text-xl tracking-tight text-ink sm:text-2xl">{title}</h1>
         {description && <p className="mt-1 text-sm text-ink-soft">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 [&_a]:w-full [&_a]:sm:w-auto [&_button]:w-full [&_button]:sm:w-auto">{actions}</div>}
     </div>
   );
 }
 
-export function StatCard({ label, value, hint, accent }: { label: string; value: ReactNode; hint?: string; accent?: boolean }) {
+export function SectionTitle({ children, hint }: { children: ReactNode; hint?: string }) {
   return (
-    <Card className="p-4">
+    <div className="mb-3">
+      <h2 className="text-sm font-semibold text-ink">{children}</h2>
+      {hint && <p className="mt-0.5 text-xs text-faint">{hint}</p>}
+    </div>
+  );
+}
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  accent,
+  href,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  accent?: boolean;
+  href?: string;
+}) {
+  const body = (
+    <>
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">{label}</p>
       <p className={cn("mt-2 text-2xl font-bold tabular-nums", accent ? "text-sun" : "text-ink")}>{value}</p>
       {hint && <p className="mt-1 text-xs text-ink-soft">{hint}</p>}
+    </>
+  );
+  if (href) {
+    return (
+      <Link href={href} className="block rounded-lg border border-line bg-porcelain p-4 transition-colors hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sun">
+        {body}
+      </Link>
+    );
+  }
+  return (
+    <Card className="p-4">
+      {body}
     </Card>
+  );
+}
+
+/** Sticky bottom action bar for long mobile forms. Hidden on lg+. */
+export function StickySaveBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-20 -mx-3 mt-6 border-t border-line bg-porcelain/95 px-3 py-3 backdrop-blur lg:hidden">
+      <div className="flex gap-2">{children}</div>
+    </div>
   );
 }
 
@@ -140,7 +184,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const inputBase =
-  "w-full rounded-md border border-line-strong bg-porcelain px-3 h-10 text-sm text-ink placeholder:text-faint focus:outline-none focus:border-ink transition-colors disabled:opacity-50";
+  "w-full rounded-md border border-line-strong bg-porcelain px-3 min-h-11 py-2 text-base sm:text-sm text-ink placeholder:text-faint focus:outline-none focus:border-ink transition-colors disabled:opacity-50";
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(inputBase, className)} {...props} />;
@@ -165,7 +209,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="inline-flex items-center gap-2 text-sm text-ink"
+      className="inline-flex min-h-11 cursor-pointer items-center gap-2 py-1 text-sm text-ink"
     >
       <span className={cn("relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors", checked ? "bg-sun" : "bg-line-strong")}>
         <span className={cn("inline-block size-4 transform rounded-full bg-white shadow transition-transform", checked ? "translate-x-4" : "translate-x-0.5")} />
@@ -179,10 +223,10 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 /*  Table                                                              */
 /* ------------------------------------------------------------------ */
 
-export function Table({ children }: { children: ReactNode }) {
+export function Table({ children, minWidth = "560px" }: { children: ReactNode; minWidth?: string }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] text-sm">{children}</table>
+    <div className="max-w-full overflow-x-auto">
+      <table className="w-full text-sm" style={{ minWidth }}>{children}</table>
     </div>
   );
 }
@@ -239,6 +283,67 @@ export function StatusPill({ payment, fulfillment }: { payment: string; fulfillm
 }
 
 /* ------------------------------------------------------------------ */
+/*  Dialog (shared modal shell — fits small viewports)               */
+/* ------------------------------------------------------------------ */
+
+export function Dialog({
+  open,
+  title,
+  subtitle,
+  onClose,
+  children,
+  wide,
+}: {
+  open: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="absolute inset-0 bg-night/50" onClick={onClose} />
+      <div className={cn(
+        "relative max-h-[92dvh] w-full overflow-y-auto rounded-t-xl border border-line bg-porcelain p-4 sm:rounded-lg sm:p-5 sm:shadow-xl",
+        wide ? "sm:max-w-lg" : "sm:max-w-md",
+      )}>
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-display text-lg text-ink">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-xs text-faint">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line text-ink-soft hover:border-ink hover:text-ink"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /*  ConfirmDialog                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -261,12 +366,12 @@ export function ConfirmDialog({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-night/50" onClick={onClose} />
-      <div className="relative w-full max-w-sm rounded-lg border border-line bg-porcelain p-5 shadow-xl">
+      <div className="relative max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-xl border border-line bg-porcelain p-4 sm:max-w-sm sm:rounded-lg sm:p-5 sm:shadow-xl">
         <h3 className="font-display text-lg text-ink">{title}</h3>
         <p className="mt-2 text-sm text-ink-soft">{message}</p>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -301,16 +406,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={{ push }}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-2">
+      <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex flex-col items-stretch gap-2 sm:inset-x-auto sm:right-4 sm:items-end">
         {toasts.map((t) => (
           <div
             key={t.id}
             className={cn(
-              "pointer-events-auto flex max-w-sm items-center gap-2 rounded-md border px-4 py-2.5 text-sm shadow-lg",
+              "pointer-events-auto flex max-w-full items-center gap-2 rounded-md border px-4 py-2.5 text-sm shadow-lg sm:max-w-sm",
               t.tone === "ok" ? "border-line bg-porcelain text-ink" : "border-red-200 bg-red-50 text-red-700",
             )}
           >
-            {t.tone === "ok" ? "✓" : "✕"} {t.message}
+            {t.tone === "ok"
+              ? <Check className="size-4 shrink-0" aria-hidden />
+              : <CircleX className="size-4 shrink-0" aria-hidden />}
+            {t.message}
           </div>
         ))}
       </div>

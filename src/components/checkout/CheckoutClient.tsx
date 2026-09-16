@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AlertTriangle, Check, Lock, MessageCircle, PencilLine, ShieldCheck } from "lucide-react";
 import { useStore, validateCartLine } from "@/lib/cart";
-import { createOrder, saveOrder } from "@/lib/order";
+import { createOrder, saveOrder, submitOrderToServer } from "@/lib/order";
 import { validateCheckout, hasErrors, DEFAULT_COUNTRY, COUNTRY_OPTIONS, FIELD_MAX } from "@/lib/checkout";
 import { calcTotals } from "@/lib/pricing";
 import { notificationsAvailable } from "@/lib/notifications";
 import { brand } from "@/lib/brand";
 import { formatINR, formatSize, formatColor } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { CityCombobox, StateSelect } from "@/components/ui/IndiaAddressFields";
 
 const STEPS = [
   { key: "customer", label: "Your details" },
@@ -131,7 +132,7 @@ export function CheckoutClient() {
     else if (step === "review") setStep("payment");
   }
 
-  function placeOrder() {
+  async function placeOrder() {
     if (orderInvalid || placing) return;
     const allValid = !hasErrors(customerErrors) && !hasErrors(addressErrors);
     if (!allValid) {
@@ -146,6 +147,9 @@ export function CheckoutClient() {
       lines,
       notes,
     });
+    // Mirror to the server so the order appears in the admin portal.
+    // Best-effort: local success is never blocked by a server failure.
+    await submitOrderToServer(order);
     saveOrder(order);
     clearCart();
     router.push(`/order/success/${order.orderId}`);
@@ -329,7 +333,7 @@ export function CheckoutClient() {
           ) : null}
 
           {step === "address" ? (
-            <form noValidate onSubmit={(e) => e.preventDefault()} className="grid gap-5 sm:grid-cols-2">
+            <form noValidate onSubmit={(e) => e.preventDefault()} className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <Field label="Address line 1" error={showAddressErrors ? addressErrors.line1 : undefined}>
                   {(id) => (
@@ -346,7 +350,7 @@ export function CheckoutClient() {
                 </Field>
               </div>
               <div className="sm:col-span-2">
-                <Field label="Address line 2 (optional)">
+                <Field label="Address line 2 (optional)" error={showAddressErrors ? addressErrors.line2 : undefined}>
                   {(id) => (
                     <input
                       id={id}
@@ -360,29 +364,34 @@ export function CheckoutClient() {
                   )}
                 </Field>
               </div>
+              <div className="sm:col-span-2 sm:max-w-md">
+                <Field label="State / UT" error={showAddressErrors ? addressErrors.state : undefined}>
+                  {(id) => (
+                    <StateSelect
+                      id={id}
+                      value={address.state}
+                      error={Boolean(showAddressErrors && addressErrors.state)}
+                      onChange={(state) =>
+                        setAddress((a) => ({
+                          ...a,
+                          state,
+                          // Clear city when state changes if it was a suggestion from the old state
+                          city: a.state && a.state !== state ? "" : a.city,
+                        }))
+                      }
+                    />
+                  )}
+                </Field>
+              </div>
               <Field label="City / town" error={showAddressErrors ? addressErrors.city : undefined}>
                 {(id) => (
-                  <input
+                  <CityCombobox
                     id={id}
                     value={address.city}
-                    onChange={(e) => setAddress((a) => ({ ...a, city: e.target.value }))}
-                    placeholder="City"
+                    state={address.state}
                     maxLength={FIELD_MAX.city}
-                    className={addressErrors.city ? inputErrCls : inputCls}
-                    autoComplete="address-level2"
-                  />
-                )}
-              </Field>
-              <Field label="State" error={showAddressErrors ? addressErrors.state : undefined}>
-                {(id) => (
-                  <input
-                    id={id}
-                    value={address.state}
-                    onChange={(e) => setAddress((a) => ({ ...a, state: e.target.value }))}
-                    placeholder="State"
-                    maxLength={FIELD_MAX.state}
-                    className={addressErrors.state ? inputErrCls : inputCls}
-                    autoComplete="address-level1"
+                    error={Boolean(showAddressErrors && addressErrors.city)}
+                    onChange={(city) => setAddress((a) => ({ ...a, city }))}
                   />
                 )}
               </Field>
@@ -394,6 +403,7 @@ export function CheckoutClient() {
                     onChange={(e) => setAddress((a) => ({ ...a, pin: e.target.value.replace(/[^\d]/g, "").slice(0, 6) }))}
                     placeholder="6-digit"
                     inputMode="numeric"
+                    pattern="[1-9][0-9]{5}"
                     maxLength={FIELD_MAX.pin}
                     className={addressErrors.pin ? inputErrCls : inputCls}
                     autoComplete="postal-code"

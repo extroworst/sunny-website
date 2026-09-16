@@ -1,91 +1,57 @@
-"use client";
+import { Container } from "@/components/ui";
 
-import { useEffect, useRef } from "react";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { copy } from "@/lib/brand";
-
-gsap.registerPlugin(ScrollTrigger);
+const PROMISES = [
+  {
+    n: "01",
+    title: "Eco-friendly & organic",
+    body: "Responsible materials and cleaner processes from the factory floor.",
+  },
+  {
+    n: "02",
+    title: "Acupressure rubber",
+    body: "Comfort tech built into every sole for everyday wellness.",
+  },
+  {
+    n: "03",
+    title: "Tested three ways",
+    body: "Batch, random and tactical-wear checks on every run.",
+  },
+] as const;
 
 export function Manifesto() {
-  const ref = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const root = ref.current;
-    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const ctx = gsap.context(() => {
-      gsap.utils.toArray<HTMLElement>(".m-line").forEach((el) => {
-        gsap.fromTo(
-          el,
-          { yPercent: 110 },
-          {
-            yPercent: 0,
-            duration: 1,
-            ease: "power4.out",
-            scrollTrigger: {
-              trigger: el,
-              start: "top 82%",
-            },
-          }
-        );
-      });
-      gsap.fromTo(
-        root.querySelector(".m-claim"),
-        { opacity: 0, y: 30 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.8,
-          stagger: 0.12,
-          ease: "power2.out",
-          scrollTrigger: { trigger: root, start: "top 70%" },
-        }
-      );
-    }, ref);
-
-    return () => ctx.revert();
-  }, []);
-
   return (
-    <section ref={ref} className="grain relative overflow-hidden bg-night py-28 text-fog sm:py-36 lg:py-44">
-      <div className="mx-auto w-full max-w-[1500px] px-6 sm:px-8 lg:px-14">
-        <p className="flex items-center gap-3 text-[10px] font-extrabold uppercase tracking-[0.3em] text-fog/50">
-          <span className="h-px w-8 bg-sun" aria-hidden />
-          {copy.manifesto.eyebrow}
-        </p>
+    <section className="grain bg-night py-14 text-fog sm:py-20 lg:py-28">
+      <Container>
+        <div className="max-w-2xl">
+          <div className="flex items-center gap-3">
+            <span className="h-px w-8 bg-sun" aria-hidden />
+            <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-fog/50">
+              The sunny promise
+            </p>
+          </div>
+          <h2 className="mt-6 font-sans text-[clamp(2.8rem,8vw,5.5rem)] font-extrabold uppercase leading-[0.9] tracking-[-0.04em] text-fog">
+            Happy feet.
+          </h2>
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-fog/55">
+            Comfort-focused footwear, made with thoughtful materials and tested for everyday movement.
+          </p>
+        </div>
 
-        <h2 className="mt-8 font-display uppercase leading-[0.9] tracking-[-0.02em] text-fog">
-          {copy.manifesto.lines.map((line, i) => (
-            <span key={i} className="block overflow-hidden">
-              <span
-                className="m-line inline-block"
-                style={{
-                  fontSize: "clamp(3.2rem, 11vw, 10.5rem)",
-                  WebkitTextStroke: i === 1 ? "1px rgba(242,241,236,0.65)" : undefined,
-                  color: i === 1 ? "transparent" : undefined,
-                }}
-              >
-                {line}
-              </span>
-            </span>
-          ))}
-        </h2>
-
-        <p className="mt-10 max-w-2xl text-[15px] leading-relaxed text-fog/60">{copy.manifesto.body}</p>
-
-        <div className="mt-16 grid grid-cols-1 gap-px bg-line-strong/20 sm:grid-cols-2 lg:grid-cols-4">
-          {copy.manifesto.claims.map((c) => (
-            <div key={c.n} className="m-claim border border-fog/10 p-7 lg:p-8">
-              <span className="font-display text-lg text-sun">{c.n}</span>
-              <h3 className="mt-5 font-display text-xl uppercase leading-tight tracking-tight text-fog">
-                {c.title}
+        <div className="mt-14 grid gap-4 sm:grid-cols-3 sm:gap-5">
+          {PROMISES.map((p) => (
+            <article
+              key={p.n}
+              className="border border-fog/12 bg-night-soft/40 px-6 py-7 sm:px-7 sm:py-8"
+            >
+              <span className="text-[12px] font-bold tracking-[0.2em] text-sun">{p.n}</span>
+              <h3 className="mt-5 text-[15px] font-extrabold uppercase leading-snug tracking-[-0.01em] text-fog">
+                {p.title}
               </h3>
-              <p className="mt-3 text-[13px] leading-relaxed text-fog/55">{c.body}</p>
-            </div>
+              <p className="mt-3 text-[13px] leading-relaxed text-fog/50">{p.body}</p>
+            </article>
           ))}
         </div>
-      </div>
+      </Container>
     </section>
   );
 }

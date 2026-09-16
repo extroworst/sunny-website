@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireAdminMutation } from "@/lib/server/adminAuth";
-import { setProductStatus, type AdminProductStatus } from "@/lib/server/adminProducts";
+import {
+  setProductStatus,
+  publishImageBlock,
+  type AdminProductStatus,
+} from "@/lib/server/adminProducts";
 import { logAudit } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
 
-const STATUSES: AdminProductStatus[] = ["draft", "active", "archived"];
+const STATUSES: AdminProductStatus[] = ["draft", "active", "out_of_stock", "archived"];
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -22,13 +26,18 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!body.status || !STATUSES.includes(body.status as AdminProductStatus)) {
     return NextResponse.json({ error: "Invalid status." }, { status: 422 });
   }
-  await setProductStatus(id, body.status as AdminProductStatus);
+  const target = body.status as AdminProductStatus;
+  if (target === "active") {
+    const block = await publishImageBlock(id);
+    if (block) return NextResponse.json({ error: block }, { status: 422 });
+  }
+  await setProductStatus(id, target);
   await logAudit({
     admin,
-    action: body.status === "archived" ? "product.archived" : body.status === "active" ? "product.published" : "product.unpublished",
+    action: target === "archived" ? "product.archived" : target === "active" ? "product.published" : "product.unpublished",
     resource: "product",
     resourceId: id,
-    detail: `status → ${body.status}`,
+    detail: `status → ${target}`,
   });
-  return NextResponse.json({ ok: true, status: body.status });
+  return NextResponse.json({ ok: true, status: target });
 }

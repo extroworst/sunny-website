@@ -24,6 +24,7 @@ export type AuditAction =
   | "apikey.created"
   | "apikey.revoked"
   | "apikey.rotated"
+  | "apikey.deleted"
   | "discount.created"
   | "discount.edited"
   | "discount.deleted"

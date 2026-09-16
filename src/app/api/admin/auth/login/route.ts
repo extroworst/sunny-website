@@ -8,9 +8,8 @@ import { logAudit } from "@/lib/server/audit";
 type Body = { email?: string; password?: string };
 
 /**
- * Admin sign in. Uses the SAME users table / password hash as the storefront,
- * but additionally requires role = ADMIN and an active account. A customer
- * account is explicitly rejected (403, never a session).
+ * Admin sign-in via the shared users table (same D1 DB as the storefront).
+ * Requires role = ADMIN and is_active = 1. No credential bypass.
  */
 export async function POST(request: Request) {
   let body: Body;
@@ -26,16 +25,39 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
   }
 
-  const user = await findUserByEmail(email);
+  let user;
+  try {
+    user = await findUserByEmail(email);
+  } catch (e) {
+    console.error("[admin.login] D1 lookup failed", e);
+    return NextResponse.json(
+      { error: "Auth database unavailable. Check the DB binding." },
+      { status: 503 },
+    );
+  }
+
   if (!user || !(await verifyPassword(password, user.password_hash))) {
     return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
   }
 
   if (!isAdminUser(user)) {
-    return NextResponse.json({ error: "Access denied. This account has no admin access." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Access denied. This account has no admin access." },
+      { status: 403 },
+    );
   }
 
-  const token = await createSession(user.id);
+  let token: string;
+  try {
+    token = await createSession(user.id);
+  } catch (e) {
+    console.error("[admin.login] session create failed", e);
+    return NextResponse.json(
+      { error: "Session signing failed. Check AUTH_SECRET." },
+      { status: 500 },
+    );
+  }
+
   const response = NextResponse.json({ ok: true, email: user.email });
   response.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,

@@ -7,12 +7,42 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import { useStore } from "@/lib/cart";
-import { searchProducts } from "@/lib/products";
 import { formatINR, formatColor } from "@/lib/format";
 import { stopScroll, startScroll } from "@/lib/scroll";
 import { cn } from "@/lib/cn";
+import type { Product } from "@/lib/data.gen";
 
 const TRENDING = ["Shoes", "Sliders", "Flip-flops", "School Shoes", "Crocs", "Black"];
+const RECENT_KEY = "sunny-recent-searches";
+const CATEGORY_HINTS = [
+  { match: /slider|slide/i, label: "Sliders", href: "/shop?type=sliders" },
+  { match: /flip|flop/i, label: "Flip-flops", href: "/shop?type=flip-flops" },
+  { match: /croc/i, label: "Crocs", href: "/shop?type=crocs" },
+  { match: /school/i, label: "School Shoes", href: "/shop?type=school-shoes" },
+  { match: /shoe|sneaker/i, label: "Shoes", href: "/shop?type=shoes" },
+  { match: /\bmen|male\b/i, label: "Men", href: "/shop?gender=men" },
+  { match: /\bwomen|female|ladies\b/i, label: "Women", href: "/shop?gender=women" },
+  { match: /\bkids?|child|boy|girl\b/i, label: "Kids", href: "/shop?gender=kids" },
+] as const;
+
+function loadRecent(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string").slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function pushRecent(value: string) {
+  const next = [value, ...loadRecent().filter((t) => t.toLowerCase() !== value.toLowerCase())].slice(0, 6);
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore quota */
+  }
+}
 
 export function SearchOverlay() {
   const { searchOpen, setSearchOpen } = useStore();
@@ -23,7 +53,29 @@ export function SearchOverlay() {
   const [activeIndex, setActiveIndex] = useState(0);
 
   const term = deferred.trim();
-  const results = term ? searchProducts(term, 8) : [];
+  const [results, setResults] = useState<Product[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
+
+  // Search the merged catalog (static seed + ACTIVE admin-managed products)
+  // through the public API so admin product edits show up live.
+  useEffect(() => {
+    let cancelled = false;
+    if (!term) {
+      setResults([]);
+      return;
+    }
+    fetch(`/api/catalog/search?q=${encodeURIComponent(term)}&limit=8`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled) setResults(Array.isArray(d.products) ? d.products : []);
+      })
+      .catch(() => {
+        if (!cancelled) setResults([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [term]);
 
   const [lastTerm, setLastTerm] = useState(term);
   if (term !== lastTerm) {
@@ -42,6 +94,7 @@ export function SearchOverlay() {
 
   useEffect(() => {
     if (searchOpen) {
+      setRecent(loadRecent());
       const raf = requestAnimationFrame(() => inputRef.current?.focus());
       return () => cancelAnimationFrame(raf);
     }
@@ -81,6 +134,7 @@ export function SearchOverlay() {
       e.preventDefault();
       const target = results[activeIndex];
       if (target) {
+        pushRecent(term);
         setSearchOpen(false);
         router.push(`/product/${target.slug}`);
       }
@@ -143,7 +197,25 @@ export function SearchOverlay() {
               </div>
 
               {term ? (
-                results.length > 0 ? (
+                <>
+                {CATEGORY_HINTS.some((h) => h.match.test(term)) ? (
+                  <div className="mt-6 flex flex-wrap gap-2">
+                    {CATEGORY_HINTS.filter((h) => h.match.test(term)).slice(0, 4).map((h) => (
+                      <Link
+                        key={h.href}
+                        href={h.href}
+                        onClick={() => {
+                          pushRecent(term);
+                          setSearchOpen(false);
+                        }}
+                        className="rounded-full border border-line-strong px-4 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-ink transition-colors hover:border-sun hover:text-sun"
+                      >
+                        {h.label}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+                {results.length > 0 ? (
                   <>
                     <p className="mt-8 text-[10px] font-extrabold uppercase tracking-[0.26em] text-faint">
                       {results.length} {results.length === 1 ? "result" : "results"} for “{term}”
@@ -198,9 +270,26 @@ export function SearchOverlay() {
                       Nothing for “{term}”
                     </p>
                     <p className="mt-3 max-w-sm text-sm text-ink-soft">
-                      Try a colour like “black”, a type like “sliders”, or a category like “school”.
+                      Try a colour like “black”, a type like “sliders”, or browse a category below.
                     </p>
                     <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+                      {CATEGORY_HINTS.filter((h) => h.match.test(term)).slice(0, 3).map((h) => (
+                        <Link
+                          key={h.href}
+                          href={h.href}
+                          onClick={() => setSearchOpen(false)}
+                          className="border border-sun px-5 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-sun transition-colors hover:bg-sun hover:text-white"
+                        >
+                          Browse {h.label}
+                        </Link>
+                      ))}
+                      <Link
+                        href="/shop"
+                        onClick={() => setSearchOpen(false)}
+                        className="border border-ink px-5 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink transition-colors hover:bg-ink hover:text-fog"
+                      >
+                        View all
+                      </Link>
                       {TRENDING.map((t) => (
                         <button
                           key={t}
@@ -213,9 +302,29 @@ export function SearchOverlay() {
                       ))}
                     </div>
                   </div>
-                )
+                )}
+                </>
               ) : (
                 <div className="mt-9">
+                  {recent.length > 0 ? (
+                    <div className="mb-8">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-faint">
+                        Recent searches
+                      </p>
+                      <div className="mt-4 flex flex-wrap gap-2.5">
+                        {recent.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setQuery(t)}
+                            className="border border-line px-5 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink-soft transition-colors hover:border-ink hover:text-ink"
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-faint">
                     Popular right now
                   </p>

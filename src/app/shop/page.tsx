@@ -9,6 +9,10 @@ export const metadata: Metadata = {
     "Browse the full Sunny Footwear collection — sliders, flip-flops, sneakers, sandals and school shoes for men, women and kids.",
 };
 
+// The shop reflects the live catalog (static seed + admin-managed D1 products).
+// It must be rendered per-request so admin edits appear without a rebuild.
+export const dynamic = "force-dynamic";
+
 export default async function ShopPage() {
   const catalog = await getStorefrontCatalog();
   return (

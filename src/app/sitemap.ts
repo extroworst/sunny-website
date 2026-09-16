@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
-import { ALL as products } from "@/lib/products";
+import { ALL as staticProducts } from "@/lib/products";
+import { getStorefrontCatalog } from "@/lib/server/catalog";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = "https://sunnyfootwear.in";
 
   const staticPages: MetadataRoute.Sitemap = [
@@ -14,8 +15,19 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/faq`, changeFrequency: "monthly", priority: 0.3 },
   ];
 
-  const productPages: MetadataRoute.Sitemap = products.map((p) => ({
-    url: `${base}/product/${p.slug}`,
+  // Live catalog (active products only) so published products appear and
+  // archived/draft products disappear. Falls back to the static seed when
+  // D1 is unavailable (e.g. during `next build` without a DB binding).
+  let slugs: string[];
+  try {
+    const catalog = await getStorefrontCatalog();
+    slugs = catalog.map((p) => p.slug);
+  } catch {
+    slugs = staticProducts.map((p) => p.slug);
+  }
+
+  const productPages: MetadataRoute.Sitemap = slugs.map((slug) => ({
+    url: `${base}/product/${slug}`,
     lastModified: new Date(),
     changeFrequency: "weekly",
     priority: 0.8,

@@ -32,14 +32,14 @@ export function AnalyticsClient() {
     <div>
       <PageHeader title="Analytics" description="Computed from real order data only (no inventory or pageview numbers)." />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
         <StatCard label="Orders" value={data.orderCount} hint={`${data.ordersByDay.length} days of history shown`} />
         <StatCard label="Paid revenue" value={inr(data.paidRevenue)} accent />
         <StatCard label="Pending revenue" value={inr(data.pendingRevenue)} />
         <StatCard label="Avg order value" value={inr(data.avgOrderValue)} />
         <StatCard label="Products sold" value={data.productsSold} />
         <StatCard label="Payment split"
-          value={<div className="flex flex-wrap gap-1">{Object.entries(data.byPayment).map(([k, v]) => <span key={k} className="rounded bg-stage px-1.5 py-0.5 text-xs text-ink-soft">{k}: {v}</span>)}</div>}
+          value={<div className="flex flex-wrap gap-1">{Object.entries(data.byPayment).map(([k, v]) => <span key={k} className="rounded bg-stage px-1.5 py-0.5 text-xs font-medium text-ink-soft">{k}: {v}</span>)}</div>}
         />
       </div>
 

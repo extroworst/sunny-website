@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { Check, Plus, X } from "lucide-react";
 import {
   api, Badge, Button, Card, ConfirmDialog, Field, IconButton,
-  Input, PageHeader, Select, Spinner, Textarea, Toggle, useToast,
+  Input, PageHeader, SectionTitle, Select, Spinner, StickySaveBar, Textarea, Toggle, useToast,
 } from "./ui";
 import { cn } from "@/lib/cn";
 
 const GENDERS = ["Men", "Women", "Kids"] as const;
-const TYPES = ["Shoes", "Flip-flops", "Sliders", "Crocs", "Boys School Shoes", "Girls School Shoes", "Sandals"];
-const STATUS = ["draft", "active", "archived"] as const;
+const STATUS = ["draft", "active", "out_of_stock", "archived"] as const;
 
 type VariantDraft = {
   size: string;
@@ -23,7 +23,7 @@ type VariantDraft = {
   lowStockThreshold: string;
   status: "active" | "inactive";
 };
-type ImageDraft = { url: string; role: string; sort: number; isPrimary: boolean };
+type ImageDraft = { id?: string; key?: string; alt?: string; url: string; role: string; sort: number; isPrimary: boolean };
 type Draft = {
   name: string;
   slug: string;
@@ -38,6 +38,7 @@ type Draft = {
   featured: boolean;
   isNew: boolean;
   bestseller: boolean;
+  priority: number;
   variants: VariantDraft[];
   images: ImageDraft[];
 };
@@ -50,7 +51,7 @@ const emptyVariant = (): VariantDraft => ({
 const emptyDraft = (): Draft => ({
   name: "", slug: "", gender: "Men", type: "Shoes", shortDescription: "",
   description: "", price: "", mrp: "", colors: "",
-  status: "draft", featured: false, isNew: true, bestseller: false,
+  status: "draft", featured: false, isNew: true, bestseller: false, priority: 0,
   variants: [emptyVariant()], images: [],
 });
 
@@ -59,6 +60,12 @@ const TYPE_GROUP: Record<(typeof GENDERS)[number], string[]> = {
   Women: ["Shoes", "Flip-flops", "Sliders", "Sandals"],
   Kids: ["Shoes", "Flip-flops", "Sliders", "Crocs", "Boys School Shoes", "Girls School Shoes"],
 };
+
+function variantStockState(stock: number, threshold: number): "out" | "low" | "in" {
+  if (stock <= 0) return "out";
+  if (stock <= threshold) return "low";
+  return "in";
+}
 
 export function ProductForm() {
   const { id } = useParams<{ id?: string }>();
@@ -69,8 +76,16 @@ export function ProductForm() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [storage, setStorage] = useState<{ enabled: boolean; message?: string; reason?: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    // Image storage state (R2 deferred until the account is configured).
+    api<{ enabled: boolean; message?: string; reason?: string }>("/api/admin/upload/status")
+      .then((s) => setStorage(s))
+      .catch(() => setStorage({ enabled: false, message: "Unable to check image storage status." }));
+  }, []);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -80,11 +95,11 @@ export function ProductForm() {
           id: string; name: string; slug: string; gender: string; type: string;
           short_description: string | null; description: string | null;
           price: number; mrp: number | null; colors: string; status: string;
-          featured: number; is_new: number; bestseller: number;
+          featured: number; is_new: number; bestseller: number; priority?: number;
         }; variants: Array<{
           id: string; size: string; color: string | null; sku: string; price: number;
           compare_at_price: number | null; stock: number; low_stock_threshold: number; status: string;
-        }>; images: Array<{ id: string; url: string; role: string; sort: number; is_primary: number }> }>(
+        }>; images: Array<{ id: string; url: string; role: string; sort: number; is_primary: number; object_key: string | null; alt_text: string }> }>(
           `/api/admin/products/${id}`,
         );
         setDraft({
@@ -101,6 +116,7 @@ export function ProductForm() {
           featured: data.product.featured === 1,
           isNew: data.product.is_new === 1,
           bestseller: data.product.bestseller === 1,
+          priority: Number(data.product.priority ?? 0),
           variants: data.variants.length > 0
             ? data.variants.map((v) => ({
                 size: v.size,
@@ -113,7 +129,15 @@ export function ProductForm() {
                 status: v.status === "inactive" ? "inactive" : "active",
               }))
             : [emptyVariant()],
-          images: data.images.map((i) => ({ url: i.url, role: i.role, sort: i.sort, isPrimary: i.is_primary === 1 })),
+          images: data.images.map((i) => ({
+            id: i.id,
+            key: i.object_key ?? undefined,
+            alt: i.alt_text || undefined,
+            url: i.url,
+            role: i.role,
+            sort: i.sort,
+            isPrimary: i.is_primary === 1,
+          })),
         });
       } catch (e) {
         setError((e as Error).message);
@@ -143,6 +167,11 @@ export function ProductForm() {
 
   const readyCount = Object.values(checklist).filter((c) => c.ok).length;
 
+  const totalStock = useMemo(
+    () => draft.variants.reduce((n, v) => n + Math.max(0, Math.floor(Number(v.stock) || 0)), 0),
+    [draft.variants],
+  );
+
   function onVariantChange(i: number, patch: Partial<VariantDraft>) {
     const next = [...draft.variants];
     next[i] = { ...next[i], ...patch };
@@ -156,12 +185,22 @@ export function ProductForm() {
       for (const file of Array.from(files)) {
         const fd = new FormData();
         fd.append("file", file);
-        const res = await api<{ ok: boolean; url: string }>("/api/admin/upload", {
+        const res = await api<{ ok: boolean; url: string; id?: string; key?: string }>("/api/admin/upload", {
           method: "POST",
           headers: {}, // content-type is set by FormData automatically
           body: fd,
         });
-        set("images", [...draft.images, { url: res.url, role: "gallery", sort: draft.images.length, isPrimary: draft.images.length === 0 }]);
+        set("images", [
+          ...draft.images,
+          {
+            id: res.id,
+            key: res.key,
+            url: res.url,
+            role: "gallery",
+            sort: draft.images.length,
+            isPrimary: draft.images.length === 0,
+          },
+        ]);
       }
       push("Image uploaded");
     } catch (e) {
@@ -188,6 +227,7 @@ export function ProductForm() {
       featured: draft.featured,
       isNew: draft.isNew,
       bestseller: draft.bestseller,
+      priority: Math.max(0, Math.floor(Number(draft.priority) || 0)),
       variants: draft.variants.map((v) => ({
         size: v.size,
         color: v.color?.trim() || null,
@@ -198,7 +238,15 @@ export function ProductForm() {
         lowStockThreshold: Math.max(0, Math.floor(Number(v.lowStockThreshold) || 5)),
         status: v.status,
       })),
-      images: draft.images.map((i, idx) => ({ url: i.url, role: i.role, sort: idx, isPrimary: i.isPrimary })),
+      images: draft.images.map((i, idx) => ({
+        id: i.id,
+        key: i.key,
+        url: i.url,
+        role: i.role,
+        sort: idx,
+        isPrimary: i.isPrimary,
+        alt: i.alt ?? "",
+      })),
     };
     try {
       if (isEdit) {
@@ -232,6 +280,17 @@ export function ProductForm() {
   if (loading) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (error && isEdit) return <p className="text-sm text-red-700">{error}</p>;
 
+  const saveButtons = (
+    <>
+      <Button onClick={() => save()} loading={saving} className="flex-1 lg:w-full">Save</Button>
+      {draft.status !== "active" && (
+        <Button variant="secondary" onClick={() => publish()} loading={saving} className="flex-1 lg:w-full">
+          Publish{checklist.images.ok && checklist.variants.ok ? "" : " (incomplete)"}
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <div>
       <PageHeader
@@ -244,12 +303,13 @@ export function ProductForm() {
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="min-w-0 space-y-5 lg:col-span-2">
+          {/* 1 — Basic info */}
           <Card className="p-4">
-            <h2 className="mb-3 text-sm font-semibold text-ink">Details</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="md:col-span-2">
+            <SectionTitle hint="Name, audience and description.">Basic info</SectionTitle>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
                 <Field label="Product name">
                   <Input value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Men's Cloud Comfort Slider" />
                 </Field>
@@ -265,99 +325,179 @@ export function ProductForm() {
                   {!suggestions.includes(draft.type) && draft.type && <option>{draft.type}</option>}
                 </Select>
               </Field>
-              {isEdit && (
-                <div className="md:col-span-2">
-                  <Field label="URL slug" hint="Leave blank to generate automatically from the name.">
-                    <Input value={draft.slug} onChange={(e) => set("slug", e.target.value)} placeholder="auto-generated" />
-                  </Field>
-                </div>
-              )}
-              <div className="md:col-span-2">
-                <Field label="Short description">
-                  <Input value={draft.shortDescription} onChange={(e) => set("shortDescription", e.target.value)} />
+              <div className="sm:col-span-2">
+                <Field label="Colors" hint="Comma separated — e.g. Black, Navy Blue, Red">
+                  <Input value={draft.colors} onChange={(e) => set("colors", e.target.value)} placeholder="Black, Navy Blue" />
                 </Field>
               </div>
-              <div className="md:col-span-2">
+              <div className="sm:col-span-2">
                 <Field label="Full description">
                   <Textarea value={draft.description} onChange={(e) => set("description", e.target.value)} />
                 </Field>
               </div>
+            </div>
+          </Card>
+
+          {/* 2 — Pricing */}
+          <Card className="p-4">
+            <SectionTitle hint="Storefront price. Per-size prices live under Variants.">Pricing</SectionTitle>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Base price (₹)">
                 <Input type="number" min={0} value={draft.price} onChange={(e) => set("price", e.target.value)} placeholder="499" />
               </Field>
               <Field label="Strike-through / MRP (₹)">
                 <Input type="number" min={0} value={draft.mrp} onChange={(e) => set("mrp", e.target.value)} placeholder="799" />
               </Field>
-              <div className="md:col-span-2">
-                <Field label="Colors" hint="Comma separated — e.g. Black, Navy Blue, Red">
-                  <Input value={draft.colors} onChange={(e) => set("colors", e.target.value)} placeholder="Black, Navy Blue" />
-                </Field>
-              </div>
             </div>
           </Card>
 
+          {/* 3 — Media */}
           <Card className="p-4">
-            <h2 className="mb-3 text-sm font-semibold text-ink">Variants (sizes, SKUs, stock)</h2>
-            <div className="space-y-2">
-              {draft.variants.map((v, i) => (
-                <div key={i} className="grid grid-cols-2 gap-2 rounded-md border border-line p-2 md:grid-cols-8 md:items-end">
-                  <Field label="Size"><Input value={v.size} onChange={(e) => onVariantChange(i, { size: e.target.value })} placeholder="UK 8" /></Field>
-                  <Field label="Color"><Input value={v.color ?? ""} onChange={(e) => onVariantChange(i, { color: e.target.value })} placeholder="—" /></Field>
-                  <Field label="SKU"><Input value={v.sku} onChange={(e) => onVariantChange(i, { sku: e.target.value })} placeholder="SF-MEN-8-BLK" /></Field>
-                  <Field label="Price"><Input type="number" min={0} value={v.price} onChange={(e) => onVariantChange(i, { price: e.target.value })} /></Field>
-                  <Field label="MRP"><Input type="number" min={0} value={v.compareAtPrice} onChange={(e) => onVariantChange(i, { compareAtPrice: e.target.value })} /></Field>
-                  <Field label="Stock"><Input type="number" min={0} value={v.stock} onChange={(e) => onVariantChange(i, { stock: e.target.value })} /></Field>
-                  <Field label="Low" hint="threshold"><Input type="number" min={0} value={v.lowStockThreshold} onChange={(e) => onVariantChange(i, { lowStockThreshold: e.target.value })} /></Field>
-                  <div className="flex items-center justify-between gap-2 pb-1">
-                    <Toggle
-                      checked={v.status === "active"}
-                      onChange={(b) => onVariantChange(i, { status: b ? "active" : "inactive" })}
-                      label={<span className="text-xs">{v.status === "active" ? "Selling" : "Hidden"}</span>}
-                    />
-                    <IconButton title="Remove variant" onClick={() => set("variants", draft.variants.filter((_, idx) => idx !== i))} className="hover:border-red-300 hover:text-red-600">✕</IconButton>
-                  </div>
-                </div>
-              ))}
-              <Button variant="outline" size="sm" onClick={() => set("variants", [...draft.variants, emptyVariant()])}>
-                + Add variant
-              </Button>
-            </div>
-          </Card>
-
-          <Card className="p-4">
-            <h2 className="mb-3 text-sm font-semibold text-ink">Images</h2>
+            <SectionTitle hint="First image is the storefront cover.">Media</SectionTitle>
+            {storage !== null && !storage.enabled && (
+              <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Image uploads are temporarily unavailable. Cloud storage is being configured.
+                {storage.message ? ` ${storage.message}` : ""}
+              </p>
+            )}
             <div className="flex flex-wrap items-start gap-3">
               {draft.images.map((img, i) => (
                 <div key={i} className="relative">
                   <img src={img.url} alt="" className="size-28 rounded-md border border-line object-cover" />
                   {img.isPrimary && <span className="absolute left-1 top-1 rounded bg-sun px-1.5 py-0.5 text-[10px] font-bold text-white">MAIN</span>}
                   <button
+                    type="button"
                     onClick={() => set("images", draft.images.filter((_, idx) => idx !== i))}
-                    className="absolute right-1 top-1 flex size-5 items-center justify-center rounded bg-night/70 text-xs text-white hover:bg-night"
+                    className="absolute right-1 top-1 flex size-11 cursor-pointer items-center justify-center rounded bg-night/70 text-white hover:bg-night"
                     title="Remove image"
-                  >✕</button>
+                    aria-label="Remove image"
+                  ><X className="size-4" aria-hidden /></button>
                   {!img.isPrimary && (
                     <button
+                      type="button"
                       onClick={() => set("images", draft.images.map((im, idx) => ({ ...im, isPrimary: idx === i })))}
-                      className="absolute bottom-1 left-1 rounded bg-night/70 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-night"
+                      className="absolute bottom-1 left-1 min-h-11 cursor-pointer rounded bg-night/70 px-2 py-1 text-[11px] font-semibold text-white hover:bg-night"
                     >Make main</button>
                   )}
                 </div>
               ))}
-              <div className="flex size-28 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-strong text-center">
-                <label className="cursor-pointer text-xs font-semibold text-ink hover:text-sun">
-                  {uploading ? <Spinner className="size-5" /> : <>Upload<br /><span className="font-normal text-faint">png/jpg/webp</span></>}
-                  <input type="file" accept="image/*" multiple hidden onChange={(e) => uploadFiles(e.target.files)} />
-                </label>
-              </div>
+              {storage !== null && !storage.enabled ? (
+                <div className="flex size-28 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-strong bg-paper text-center">
+                  <span className="text-xs text-faint">Uploads<br /><span className="font-normal">unavailable</span></span>
+                </div>
+              ) : (
+                <div className="flex size-28 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-strong text-center">
+                  <label className="cursor-pointer text-xs font-semibold text-ink hover:text-sun">
+                    {uploading ? <Spinner className="size-5" /> : <>Upload<br /><span className="font-normal text-faint">png/jpg/webp</span></>}
+                    <input type="file" accept="image/*" multiple hidden onChange={(e) => uploadFiles(e.target.files)} />
+                  </label>
+                </div>
+              )}
             </div>
-            <p className="mt-2 text-xs text-faint">Images upload to Cloudflare R2 and are served from /media/…</p>
+            <p className="mt-2 text-xs text-faint">
+              {storage !== null && !storage.enabled
+                ? "You can still save this product as a draft. Add an image before publishing."
+                : "Images upload to Cloudflare R2 and are served from /media/…"}
+            </p>
+          </Card>
+
+          {/* 4 — Variants (footwear: size / color / SKU / price) */}
+          <Card className="p-4">
+            <SectionTitle hint="One row per size–color combination. Each variant needs a unique SKU and its own price.">Variants</SectionTitle>
+            <div className="space-y-2">
+              {draft.variants.map((v, i) => (
+                <div key={i} className="rounded-md border border-line p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wide text-ink-soft">
+                      Variant {i + 1}{v.size ? ` — UK ${v.size}` : ""}{v.color ? ` / ${v.color}` : ""}
+                    </span>
+                    <IconButton title="Remove variant" aria-label={`Remove variant ${i + 1}`} onClick={() => set("variants", draft.variants.filter((_, idx) => idx !== i))} className="hover:border-red-300 hover:text-red-600"><X aria-hidden /></IconButton>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    <Field label="Size (UK)"><Input value={v.size} onChange={(e) => onVariantChange(i, { size: e.target.value })} placeholder="8" inputMode="numeric" /></Field>
+                    <Field label="Color"><Input value={v.color ?? ""} onChange={(e) => onVariantChange(i, { color: e.target.value })} placeholder="Black" /></Field>
+                    <Field label="SKU"><Input value={v.sku} onChange={(e) => onVariantChange(i, { sku: e.target.value })} placeholder="SF-MEN-8-BLK" className="font-mono" /></Field>
+                    <Field label="Price (₹)"><Input type="number" min={0} value={v.price} onChange={(e) => onVariantChange(i, { price: e.target.value })} /></Field>
+                    <Field label="MRP (₹)"><Input type="number" min={0} value={v.compareAtPrice} onChange={(e) => onVariantChange(i, { compareAtPrice: e.target.value })} /></Field>
+                    <div className="flex items-end pb-1">
+                      <Toggle
+                        checked={v.status === "active"}
+                        onChange={(b) => onVariantChange(i, { status: b ? "active" : "inactive" })}
+                        label={<span className="text-xs">{v.status === "active" ? "Selling" : "Hidden"}</span>}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <Button variant="outline" size="sm" onClick={() => set("variants", [...draft.variants, emptyVariant()])}>
+                <Plus className="size-4" aria-hidden /> Add variant
+              </Button>
+            </div>
+          </Card>
+
+          {/* 5 — Inventory (variant stock levels) */}
+          <Card className="p-4">
+            <SectionTitle hint="Stock is tracked per variant. Adjust carefully — every change is audited.">Inventory</SectionTitle>
+            <p className="mb-3 text-sm text-ink-soft">Total stock across variants: <span className="font-bold tabular-nums text-ink">{totalStock}</span></p>
+            <ul className="divide-y divide-line rounded-md border border-line">
+              {draft.variants.map((v, i) => {
+                const stockNum = Math.max(0, Math.floor(Number(v.stock) || 0));
+                const threshold = Math.max(0, Math.floor(Number(v.lowStockThreshold) || 0));
+                const st = variantStockState(stockNum, threshold);
+                return (
+                  <li key={i} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-end">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {v.size ? `UK ${v.size}` : `Variant ${i + 1}`}{v.color ? ` / ${v.color}` : ""}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-faint">{v.sku || "no SKU yet"}</p>
+                      <div className="mt-1">
+                        <Badge tone={st === "out" ? "red" : st === "low" ? "amber" : "green"}>
+                          {st === "out" ? "OUT OF STOCK" : st === "low" ? "LOW STOCK" : "IN STOCK"}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:w-64">
+                      <Field label="Stock"><Input type="number" min={0} value={v.stock} onChange={(e) => onVariantChange(i, { stock: e.target.value })} /></Field>
+                      <Field label="Low at" hint="threshold"><Input type="number" min={0} value={v.lowStockThreshold} onChange={(e) => onVariantChange(i, { lowStockThreshold: e.target.value })} /></Field>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+
+          {/* 6 — SEO */}
+          <Card className="p-4">
+            <SectionTitle hint="How this product appears in search and listings.">SEO</SectionTitle>
+            <div className="grid grid-cols-1 gap-3">
+              {isEdit && (
+                <Field label="URL slug" hint="Leave blank to generate automatically from the name.">
+                  <Input value={draft.slug} onChange={(e) => set("slug", e.target.value)} placeholder="auto-generated" className="font-mono" />
+                </Field>
+              )}
+              <Field label="Short description" hint="One line for cards and search results.">
+                <Input value={draft.shortDescription} onChange={(e) => set("shortDescription", e.target.value)} />
+              </Field>
+            </div>
           </Card>
         </div>
 
-        <div className="space-y-5">
+        {/* 7 — Publish sidebar */}
+        <div className="min-w-0 space-y-5">
           <Card className="p-4">
-            <h2 className="mb-3 text-sm font-semibold text-ink">Status</h2>
+            <SectionTitle>Publish</SectionTitle>
+            <div className="mb-3">
+              <Field label="Priority">
+                <Input
+                  type="number"
+                  min={0}
+                  value={String(draft.priority ?? 0)}
+                  onChange={(e) => set("priority", Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                />
+              </Field>
+              <p className="mt-1 text-[11px] text-faint">Higher priority ranks first on the storefront among active products.</p>
+            </div>
             <Field label="Visibility">
               <Select value={draft.status} onChange={(e) => set("status", e.target.value as Draft["status"])}>
                 {STATUS.map((s) => <option key={s} value={s}>{s === "active" ? "Active — live on storefront" : s === "draft" ? "Draft — not visible" : "Archived — hidden"}</option>)}
@@ -379,18 +519,21 @@ export function ProductForm() {
               {Object.entries(checklist).map(([key, item]) => (
                 <li key={key} className={cn("flex items-center justify-between", item.ok ? "text-ink" : "text-faint")}>
                   <span>{item.label}</span>
-                  <span className={cn("font-bold", item.ok ? "text-emerald-600" : "text-faint")}>{item.ok ? "✓" : "·"}</span>
+                  <span className={cn("flex size-5 items-center justify-center rounded-full", item.ok ? "bg-emerald-100 text-emerald-700" : "bg-stage text-faint")}>
+                    {item.ok ? <Check className="size-3" aria-hidden /> : <span aria-hidden>·</span>}
+                  </span>
                 </li>
               ))}
             </ul>
           </Card>
 
-          <div className="space-y-2">
-            <Button onClick={() => save()} loading={saving} className="w-full">Save</Button>
-            {draft.status !== "active" && (
-              <Button variant="secondary" onClick={() => publish()} loading={saving} className="w-full">
-                Publish live {checklist.images.ok && checklist.variants.ok ? "" : "(still incomplete)"}
-              </Button>
+          <div className="hidden space-y-2 lg:block">
+            {saveButtons}
+            {storage !== null && !storage.enabled && !checklist.images.ok && (
+              <p className="text-xs leading-snug text-amber-700">
+                Uploads are unavailable right now, so an image can&apos;t be added yet. Save as a draft — an
+                image is required before this product goes live.
+              </p>
             )}
             <Link href="/admin/products" className="block w-full">
               <Button variant="ghost" className="w-full">Back to products</Button>
@@ -398,6 +541,12 @@ export function ProductForm() {
           </div>
         </div>
       </div>
+
+      {error && !isEdit && <p className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      <StickySaveBar>
+        {saveButtons}
+      </StickySaveBar>
 
       <ConfirmDialog
         open={confirmDelete}

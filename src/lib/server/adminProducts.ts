@@ -1,11 +1,12 @@
 import { db, stmt } from "./db";
 import type { Product } from "@/lib/data.gen";
 import { products as staticProducts } from "@/lib/data.gen";
+import { ensureCatalogSynced } from "./catalogSync";
 import { pbId, nowIso, slugifyValue, isInt } from "./util";
-import { logAudit } from "./audit";
+import { getProductImageStorage, publicUrlToKey } from "./storage";
 import type { D1User } from "./db";
 
-export type AdminProductStatus = "draft" | "active" | "archived";
+export type AdminProductStatus = "draft" | "active" | "out_of_stock" | "archived";
 export type VariantStatus = "active" | "inactive";
 export type ProductGender = "Men" | "Women" | "Kids";
 
@@ -23,6 +24,8 @@ export type AdminProductInput = {
   featured?: boolean;
   isNew?: boolean;
   bestseller?: boolean;
+  /** Higher = earlier in storefront merchandising order. */
+  priority?: number;
   variants: Array<{
     size: string;
     color?: string | null;
@@ -33,7 +36,15 @@ export type AdminProductInput = {
     lowStockThreshold: number;
     status: VariantStatus;
   }>;
-  images: Array<{ url: string; role: string; sort: number; isPrimary: boolean }>;
+  images: Array<{
+    id?: string;
+    url: string;
+    key?: string;
+    role: string;
+    sort: number;
+    isPrimary: boolean;
+    alt?: string;
+  }>;
 };
 
 export type AdminProductRow = {
@@ -52,6 +63,7 @@ export type AdminProductRow = {
   featured: number;
   is_new: number;
   bestseller: number;
+  priority: number;
   created_at: string;
   updated_at: string;
 };
@@ -78,6 +90,8 @@ export type AdminImageRow = {
   role: string;
   sort: number;
   is_primary: number;
+  object_key: string | null;
+  alt_text: string;
   created_at: string;
 };
 
@@ -126,6 +140,7 @@ export async function getProduct(id: string): Promise<{
 }
 
 export async function listProductRows(): Promise<ProductAggregate[]> {
+  await ensureCatalogSynced();
   const { results } = await db().prepare(
     `SELECT p.*,
         (SELECT COUNT(*) FROM admin_product_variants v WHERE v.product_id = p.id) AS variant_count,
@@ -151,10 +166,7 @@ export async function getProductBySlug(slug: string): Promise<AdminProductRow | 
 /*  Uniqueness helpers                                                */
 /* ------------------------------------------------------------------ */
 
-const staticSlugs = new Set(staticProducts.map((p) => p.slug));
-
 async function slugTaken(slug: string, excludeProductId?: string): Promise<boolean> {
-  if (staticSlugs.has(slug)) return true;
   const existing = await db()
     .prepare("SELECT id FROM admin_products WHERE slug = ? AND id <> ?")
     .bind(slug, excludeProductId ?? "")
@@ -163,7 +175,7 @@ async function slugTaken(slug: string, excludeProductId?: string): Promise<boole
 }
 
 export async function uniqueSlug(name: string, excludeProductId?: string): Promise<string> {
-  let base = slugifyValue(name) || "product";
+  const base = slugifyValue(name) || "product";
   let candidate = base;
   let n = 2;
   while (await slugTaken(candidate, excludeProductId)) {
@@ -212,7 +224,11 @@ export function validateProductInput(input: AdminProductInput): ProductValidatio
   checklist.price = isInt(input.price) && input.price > 0;
   checklist.variants = Array.isArray(input.variants) && input.variants.length > 0;
   checklist.skus = Boolean(input.variants?.length) && input.variants.every((v) => v.sku?.trim());
-  checklist.images = Array.isArray(input.images) && input.images.length > 0;
+  // Images are only required once a product is published (active). Drafts (and
+  // archived products) may legitimately have no image — especially while image
+  // storage is temporarily unavailable. Publish shortly therefore stays gated.
+  const images = input.images ?? [];
+  checklist.images = input.status !== "active" || images.length > 0;
 
   if (!checklist.name) errors.push("Product name is required.");
   if (!checklist.type) errors.push("Category is required.");
@@ -226,9 +242,26 @@ export function validateProductInput(input: AdminProductInput): ProductValidatio
       if (!v.sku?.trim()) errors.push("Every purchasable variant needs a SKU.");
     }
   }
-  if (!checklist.images) errors.push("Add at least one product image.");
+  if (input.status === "active" && !checklist.images) {
+    errors.push("Add at least one product image before publishing.");
+  }
 
   return { ok: errors.length === 0, errors, checklist };
+}
+
+/**
+ * Guard for publishing actions that bypass the full edit form (status change,
+ * bulk activate): a product with zero images must never go live.
+ */
+export async function publishImageBlock(id: string): Promise<string | null> {
+  const row = await db()
+    .prepare("SELECT COUNT(*) AS c FROM admin_product_images WHERE product_id = ?")
+    .bind(id)
+    .first<{ c: number }>();
+  if ((row?.c ?? 0) === 0) {
+    return "Cannot publish until at least one product image is added.";
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -253,8 +286,8 @@ export async function createProduct(input: AdminProductInput): Promise<{ id: str
 
   const statements = [
     stmt(
-      `INSERT INTO admin_products (id, storefront_id, name, slug, short_description, description, type, gender, price, mrp, colors, status, featured, is_new, bestseller, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO admin_products (id, storefront_id, name, slug, short_description, description, type, gender, price, mrp, colors, status, featured, is_new, bestseller, priority, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       productId,
       storefrontId,
       input.name.trim(),
@@ -270,6 +303,7 @@ export async function createProduct(input: AdminProductInput): Promise<{ id: str
       input.featured ? 1 : 0,
       input.isNew ? 1 : 0,
       input.bestseller ? 1 : 0,
+      Math.max(0, Math.floor(input.priority ?? 0)),
       now,
       now,
     ),
@@ -316,11 +350,14 @@ export async function createProduct(input: AdminProductInput): Promise<{ id: str
   }
 
   for (const img of input.images ?? []) {
+    const imageId = img.id ?? pbId("img");
+    const objectKey = img.key ?? publicUrlToKey(img.url);
     statements.push(
       stmt(
-        `INSERT INTO admin_product_images (id, product_id, url, role, sort, is_primary, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        pbId("img"), productId, img.url, img.role, img.sort, img.isPrimary ? 1 : 0, now,
+        `INSERT INTO admin_product_images (id, product_id, url, object_key, alt_text, role, sort, is_primary, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        imageId, productId, img.url, objectKey, img.alt?.trim() ?? "", img.role, img.sort,
+        img.isPrimary ? 1 : 0, now,
       ),
     );
   }
@@ -354,6 +391,19 @@ export async function updateProduct(
   const slug = input.slug?.trim() || (await uniqueSlug(input.name, id));
   if (await slugTaken(slug, id)) throw new Error("Slug is already in use.");
 
+  // Public URLs are slug-based. When an admin renames a product, keep the old
+  // slug alive via a redirect row so existing links / bookmarks don't break.
+  if (slug !== existing.slug) {
+    try {
+      await db()
+        .prepare("DELETE FROM product_redirects WHERE from_slug = ? OR to_slug = ?")
+        .bind(existing.slug, existing.slug)
+        .run();
+    } catch {
+      // product_redirects may be missing on un-migrated databases; ignore.
+    }
+  }
+
   const { results: currentVariants } = await db()
     .prepare("SELECT * FROM admin_product_variants WHERE product_id = ?")
     .bind(id)
@@ -366,11 +416,12 @@ export async function updateProduct(
     stmt(
       `UPDATE admin_products
        SET name = ?, slug = ?, short_description = ?, description = ?, type = ?, gender = ?,
-           price = ?, mrp = ?, colors = ?, status = ?, featured = ?, is_new = ?, bestseller = ?, updated_at = ?
+           price = ?, mrp = ?, colors = ?, status = ?, featured = ?, is_new = ?, bestseller = ?, priority = ?, updated_at = ?
        WHERE id = ?`,
       input.name.trim(), slug, input.shortDescription?.trim() ?? null, input.description?.trim() ?? null,
       input.type.trim(), input.gender, input.price, input.mrp ?? null, JSON.stringify(input.colors ?? []),
-      input.status, input.featured ? 1 : 0, input.isNew ? 1 : 0, input.bestseller ? 1 : 0, now, id,
+      input.status, input.featured ? 1 : 0, input.isNew ? 1 : 0, input.bestseller ? 1 : 0,
+      Math.max(0, Math.floor(input.priority ?? 0)), now, id,
     ),
   );
 
@@ -395,9 +446,9 @@ export async function updateProduct(
       statements.push(
         stmt(
           `UPDATE admin_product_variants
-           SET sku = ?, price = ?, compare_at_price = ?, low_stock_threshold = ?, status = ?, updated_at = ?
+           SET sku = ?, price = ?, compare_at_price = ?, stock = ?, low_stock_threshold = ?, status = ?, updated_at = ?
            WHERE id = ?`,
-          sku, v.price, v.compareAtPrice ?? null, v.lowStockThreshold,
+          sku, v.price, v.compareAtPrice ?? null, Math.max(0, Math.floor(v.stock ?? 0)), v.lowStockThreshold,
           v.status, now, prev.id,
         ),
       );
@@ -421,19 +472,53 @@ export async function updateProduct(
     statements.push(stmt("DELETE FROM inventory_movements WHERE variant_id = ?", removed.id));
   }
 
-  // replace images
+  // replace images. Image row ids are client-stable (the editor keeps them on
+  // edit), so storage object keys survive renames/re-saves.
+  const { results: currentImages } = await db()
+    .prepare("SELECT * FROM admin_product_images WHERE product_id = ?")
+    .bind(id)
+    .all<AdminImageRow>();
   statements.push(stmt("DELETE FROM admin_product_images WHERE product_id = ?", id));
+  const newKeys = new Set<string>();
   for (const img of input.images ?? []) {
+    const key = img.key ?? publicUrlToKey(img.url) ?? "";
+    if (key) newKeys.add(key);
+    const imageId = img.id ?? pbId("img");
     statements.push(
       stmt(
-        `INSERT INTO admin_product_images (id, product_id, url, role, sort, is_primary, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        pbId("img"), id, img.url, img.role, img.sort, img.isPrimary ? 1 : 0, now,
+        `INSERT INTO admin_product_images (id, product_id, url, object_key, alt_text, role, sort, is_primary, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        imageId, id, img.url, key || null, img.alt?.trim() ?? "", img.role, img.sort,
+        img.isPrimary ? 1 : 0, now,
       ),
     );
   }
 
   await db().batch(statements);
+
+  // Delete storage objects that a re-save dropped from the product. This is a
+  // no-op while storage is disabled and never awaited — orphan cleanup must
+  // not break (or delay) a successful edit.
+  const storage = getProductImageStorage();
+  for (const old of currentImages ?? []) {
+    if (old.object_key && !newKeys.has(old.object_key)) {
+      storage.deleteObject(old.object_key).catch(() => {});
+    }
+  }
+
+  // Persist the old→new slug redirect with its own error handling; a redirect
+  // failure must never roll back (or break) a successful product edit.
+  if (slug !== existing.slug) {
+    try {
+      await db()
+        .prepare("INSERT INTO product_redirects (id, from_slug, to_slug, created_at) VALUES (?, ?, ?, ?)")
+        .bind(pbId("red"), existing.slug, slug, now)
+        .run();
+    } catch {
+      // product_redirects may be missing on un-migrated databases; ignore.
+    }
+  }
+
   return { slug };
 }
 
@@ -479,12 +564,22 @@ export async function hardDeleteSafe(id: string): Promise<{ allowed: boolean; re
       return { allowed: false, reason: "This product appears in order history and cannot be deleted. Archive it." };
     }
   }
+  const { results: imgRows } = await db()
+    .prepare("SELECT object_key FROM admin_product_images WHERE product_id = ?")
+    .bind(id)
+    .all<{ object_key: string | null }>();
   const statements: Array<{ run(): Promise<unknown> }> = [
     stmt("DELETE FROM admin_product_images WHERE product_id = ?", id),
     ...vIds.map((vid) => stmt("DELETE FROM admin_product_variants WHERE id = ?", vid)),
     stmt("DELETE FROM admin_products WHERE id = ?", id),
   ];
   await db().batch(statements);
+
+  // Free objects no longer referenced (no-op while storage is disabled).
+  const storage = getProductImageStorage();
+  for (const row of imgRows ?? []) {
+    if (row.object_key) storage.deleteObject(row.object_key).catch(() => {});
+  }
   return { allowed: true };
 }
 
@@ -622,6 +717,15 @@ export function toStorefrontProduct(
   const active = variants.filter((v) => v.status === "active");
   const sizes = [...new Set(active.map((v) => v.size).filter(Boolean))].sort();
   const variantColors = [...new Set(active.map((v) => v.color).filter((c): c is string => Boolean(c)))];
+
+  // Real per-size inventory for this storefront product. Each size's stock is
+  // the sum across its active color variants, so the storefront can reflect
+  // variant-specific availability (and OUT OF STOCK) without fake data.
+  const stockBySize: Record<string, number> = {};
+  for (const v of active) {
+    const n = Math.max(0, Math.floor(v.stock));
+    stockBySize[v.size] = (stockBySize[v.size] ?? 0) + n;
+  }
   const colors = variantColors.length > 0 ? variantColors : parseColors(product.colors);
 
   const prices = active.map((v) => v.price).filter((p): p is number => isInt(p) && p > 0);
@@ -635,8 +739,8 @@ export function toStorefrontProduct(
     (a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort - b.sort,
   );
   const imageUrls = orderedImages.map((i) => i.url);
-  const image = imageUrls[0] ?? "";
-  const hoverImage = imageUrls[1] ?? imageUrls[0] ?? "";
+  const image = imageUrls[0] ?? "/products/placeholder.svg";
+  const hoverImage = imageUrls[1] ?? imageUrls[0] ?? "/products/placeholder.svg";
   const badge = product.bestseller === 1 ? "Best" : product.is_new === 1 ? "New" : undefined;
 
   const colorsForType = colors.length > 0 ? colors : ["black"];
@@ -658,8 +762,134 @@ export function toStorefrontProduct(
     badge,
     isNew: product.is_new === 1,
     bestseller: product.bestseller === 1,
+    featured: product.featured === 1,
+    priority: product.priority ?? 0,
+    stockBySize,
   };
 }
+
+/** Lightweight merchandising patch (flags + priority) without full form rewrite. */
+export async function updateProductMerch(
+  id: string,
+  patch: {
+    isNew?: boolean;
+    bestseller?: boolean;
+    featured?: boolean;
+    priority?: number;
+  },
+): Promise<void> {
+  const existing = await db()
+    .prepare("SELECT id, is_new, bestseller, featured, priority FROM admin_products WHERE id = ?")
+    .bind(id)
+    .first<{ id: string; is_new: number; bestseller: number; featured: number; priority: number }>();
+  if (!existing) throw new Error("Product not found.");
+  await db()
+    .prepare(
+      `UPDATE admin_products
+       SET is_new = ?, bestseller = ?, featured = ?, priority = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      patch.isNew === undefined ? existing.is_new : patch.isNew ? 1 : 0,
+      patch.bestseller === undefined ? existing.bestseller : patch.bestseller ? 1 : 0,
+      patch.featured === undefined ? existing.featured : patch.featured ? 1 : 0,
+      patch.priority === undefined ? (existing.priority ?? 0) : Math.max(0, Math.floor(patch.priority)),
+      nowIso(),
+      id,
+    )
+    .run();
+}
+
+/** Product-centric dashboard metrics (admin catalog + static seed awareness). */
+export async function productDashboardMetrics(): Promise<{
+  total: number;
+  men: number;
+  women: number;
+  kids: number;
+  newArrivals: number;
+  bestsellers: number;
+  priority: number;
+  outOfStock: number;
+  featured: number;
+  draft: number;
+}> {
+  await ensureCatalogSynced();
+
+  try {
+    const [byGender, flags, out, draft] = await Promise.all([
+      db()
+        .prepare(
+          `SELECT gender, COUNT(*) AS c FROM admin_products
+           WHERE status IN ('active','out_of_stock','draft') GROUP BY gender`,
+        )
+        .all<{ gender: string; c: number }>(),
+      db()
+        .prepare(
+          `SELECT
+             SUM(CASE WHEN is_new = 1 THEN 1 ELSE 0 END) AS new_arrivals,
+             SUM(CASE WHEN bestseller = 1 THEN 1 ELSE 0 END) AS bestsellers,
+             SUM(CASE WHEN featured = 1 THEN 1 ELSE 0 END) AS featured,
+             SUM(CASE WHEN COALESCE(priority,0) > 0 THEN 1 ELSE 0 END) AS priority,
+             COUNT(*) AS total
+           FROM admin_products WHERE status != 'archived'`,
+        )
+        .first<{
+          new_arrivals: number;
+          bestsellers: number;
+          featured: number;
+          priority: number;
+          total: number;
+        }>(),
+      db()
+        .prepare(
+          `SELECT COUNT(DISTINCT p.id) AS c
+           FROM admin_products p
+           WHERE p.status = 'out_of_stock'
+              OR (
+                p.status = 'active'
+                AND NOT EXISTS (
+                  SELECT 1 FROM admin_product_variants v
+                  WHERE v.product_id = p.id AND v.status = 'active' AND v.stock > 0
+                )
+              )`,
+        )
+        .first<{ c: number }>(),
+      db()
+        .prepare(`SELECT COUNT(*) AS c FROM admin_products WHERE status = 'draft'`)
+        .first<{ c: number }>(),
+    ]);
+
+    const genderMap: Record<string, number> = {};
+    for (const r of byGender.results ?? []) genderMap[r.gender] = r.c;
+
+    return {
+      total: flags?.total ?? 0,
+      men: genderMap.Men ?? 0,
+      women: genderMap.Women ?? 0,
+      kids: genderMap.Kids ?? 0,
+      newArrivals: flags?.new_arrivals ?? 0,
+      bestsellers: flags?.bestsellers ?? 0,
+      priority: flags?.priority ?? 0,
+      outOfStock: out?.c ?? 0,
+      featured: flags?.featured ?? 0,
+      draft: draft?.c ?? 0,
+    };
+  } catch {
+    return {
+      total: 0,
+      men: 0,
+      women: 0,
+      kids: 0,
+      newArrivals: 0,
+      bestsellers: 0,
+      priority: 0,
+      outOfStock: 0,
+      featured: 0,
+      draft: 0,
+    };
+  }
+}
+
 
 /** Low-stock count across all active products. */
 export async function lowStockSummary(): Promise<

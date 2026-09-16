@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getOrdersByEmail, formatOrderId, formatOrderDate } from "@/lib/order";
@@ -11,7 +11,12 @@ import { AccountScreen, CheckingSession, DevNote, SignInPrompt } from "./ui";
 
 export function OrdersClient() {
   const { status, user } = useAuth();
-  const [orders] = useState(() => (status === "authenticated" && user ? getOrdersByEmail(user.email) : []));
+  // Recompute when the session resolves: useState(() => ...) would capture the
+  // initial "loading" snapshot ([]) and never update after refresh/login.
+  const orders = useMemo(
+    () => (status === "authenticated" && user ? getOrdersByEmail(user.email) : []),
+    [status, user],
+  );
 
   if (status === "loading") return <CheckingSession />;
 

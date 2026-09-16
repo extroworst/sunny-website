@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, Badge, Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Input, PageHeader, Spinner, Toggle, useToast } from "./ui";
+import { Plus, UserCheck, UserX } from "lucide-react";
+import { api, Badge, Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Input, PageHeader, Spinner, Table, Td, Th, Toggle, useToast } from "./ui";
 
 type Admin = {
   id: string;
@@ -58,12 +59,12 @@ export function SecurityClient() {
 
       <Card className="mb-5 p-4">
         <h2 className="mb-3 text-sm font-semibold text-ink">Add an admin</h2>
-        <div className="grid gap-3 md:grid-cols-5">
-          <Field label="Email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.in" /></Field>
-          <Field label="First name"><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></Field>
-          <Field label="Last name"><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></Field>
-          <Field label="Password" hint="min 8 chars — required for new accounts"><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-          <div className="flex items-end"><Button onClick={add} loading={busy}>+ Add admin</Button></div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <Field label="Email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.in" autoComplete="off" /></Field>
+          <Field label="First name"><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="off" /></Field>
+          <Field label="Last name"><Input value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="off" /></Field>
+          <Field label="Password" hint="min 8 chars — required for new accounts"><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></Field>
+          <div className="flex items-end sm:col-span-2 xl:col-span-1"><Button onClick={add} loading={busy} className="w-full sm:w-auto"><Plus className="size-4" aria-hidden /> Add admin</Button></div>
         </div>
         <p className="mt-2 text-xs text-faint">Existing accounts outside the store find their role and password untouched.</p>
       </Card>
@@ -72,35 +73,63 @@ export function SecurityClient() {
         {admins.length === 0 ? (
           <EmptyState title="No admins" />
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Admin</th>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Role</th>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Joined</th>
-                <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Active</th>
-                <th className="border-b border-line px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <ul className="divide-y divide-line md:hidden">
               {admins.map((a) => (
-                <tr key={a.id} className="hover:bg-stage/50">
-                  <td className="border-b border-line px-3 py-3">
-                    <span className="font-semibold text-ink">{a.first_name} {a.last_name}</span>
-                    <span className="block text-xs text-faint">{a.email}</span>
-                  </td>
-                  <td className="border-b border-line px-3 py-3"><Badge tone="sun">ADMIN</Badge></td>
-                  <td className="border-b border-line px-3 py-3 text-xs text-ink-soft">{new Date(a.created_at).toLocaleDateString()}</td>
-                  <td className="border-b border-line px-3 py-3">
-                    <Toggle checked={a.is_active === 1} onChange={(b) => setConfirm({ admin: a, deactivate: !b })} />
-                  </td>
-                  <td className="border-b border-line px-3 py-3 text-right">
-                    <IconButton title="Deactivate" className="hover:border-red-300 hover:text-red-600" onClick={() => setConfirm({ admin: a, deactivate: true })}>✕</IconButton>
-                  </td>
-                </tr>
+                <li key={a.id} className="flex items-center justify-between gap-2 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{a.first_name} {a.last_name}</p>
+                    <p className="truncate text-xs text-faint">{a.email}</p>
+                    <div className="mt-1 flex gap-1">
+                      <Badge tone="sun">ADMIN</Badge>
+                      <Badge tone={a.is_active === 1 ? "green" : "neutral"}>{a.is_active === 1 ? "active" : "inactive"}</Badge>
+                    </div>
+                  </div>
+                  <IconButton
+                    title={a.is_active === 1 ? "Deactivate" : "Reactivate"}
+                    aria-label={`${a.is_active === 1 ? "Deactivate" : "Reactivate"} ${a.email}`}
+                    className="shrink-0 hover:border-red-300 hover:text-red-600"
+                    onClick={() => setConfirm({ admin: a, deactivate: a.is_active === 1 })}
+                  >
+                    {a.is_active === 1 ? <UserX aria-hidden /> : <UserCheck aria-hidden />}
+                  </IconButton>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+            <div className="hidden md:block">
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Admin</Th>
+                    <Th>Role</Th>
+                    <Th>Joined</Th>
+                    <Th>Active</Th>
+                    <Th className="text-right">Actions</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {admins.map((a) => (
+                    <tr key={a.id} className="hover:bg-stage/50">
+                      <Td>
+                        <span className="font-semibold text-ink">{a.first_name} {a.last_name}</span>
+                        <span className="block break-all text-xs text-faint">{a.email}</span>
+                      </Td>
+                      <Td><Badge tone="sun">ADMIN</Badge></Td>
+                      <Td className="text-xs text-ink-soft">{new Date(a.created_at).toLocaleDateString()}</Td>
+                      <Td>
+                        <Toggle checked={a.is_active === 1} onChange={(b) => setConfirm({ admin: a, deactivate: !b })} />
+                      </Td>
+                      <Td className="text-right">
+                        <IconButton title={a.is_active === 1 ? "Deactivate" : "Reactivate"} className="hover:border-red-300 hover:text-red-600" onClick={() => setConfirm({ admin: a, deactivate: a.is_active === 1 })}>
+                          {a.is_active === 1 ? <UserX aria-hidden /> : <UserCheck aria-hidden />}
+                        </IconButton>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          </>
         )}
       </Card>
 

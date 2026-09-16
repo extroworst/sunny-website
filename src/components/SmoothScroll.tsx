@@ -12,7 +12,10 @@ if (typeof window !== "undefined") {
 
 export function SmoothScroll() {
   useEffect(() => {
+    // Native touch scrolling on phones — Lenis + horizontal rails fight over
+    // vertical gestures (notably “Built to Move”). Keep Lenis for fine pointers only.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia("(pointer: coarse)").matches) return;
     const lenis = new Lenis({
       lerp: 0.09,
       wheelMultiplier: 1,

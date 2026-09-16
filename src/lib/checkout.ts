@@ -2,8 +2,10 @@
  * Client-side checkout validation. Kept as pure functions so the checkout
  * client, order creation and any future server validation share one source of
  * truth. Every rule that matters to a real order (email structure, Indian
- * mobile, 6-digit PIN) lives here.
+ * mobile, 6-digit PIN, official state) lives here.
  */
+
+import { isOfficialState } from "./india";
 
 export type CustomerInfo = {
   firstName: string;
@@ -96,6 +98,8 @@ export function validateShippingAddress(address: ShippingAddress): Errors {
   if (city) errors.city = city;
   const state = required(address.state, "State", FIELD_MAX.state);
   if (state) errors.state = state;
+  else if (!isOfficialState(address.state.trim()))
+    errors.state = "Select a state or union territory from the list.";
   const pin = validatePin(address.pin);
   if (pin) errors.pin = pin;
   const country = required(address.country, "Country", FIELD_MAX.country);

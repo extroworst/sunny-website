@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Archive, ArchiveRestore, Plus } from "lucide-react";
 import {
   api, Badge, Button, Card, EmptyState, Field, IconButton, Input, PageHeader, Select, Spinner, Table, Td, Th, useToast,
 } from "./ui";
@@ -69,7 +70,7 @@ export function CategoriesClient() {
       <PageHeader title="Categories" description="The storefront taxonomy — gender plus category." />
 
       <Card className="mb-5 p-4">
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Category name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Men Sandals" onKeyDown={(e) => e.key === "Enter" && create()} />
           </Field>
@@ -78,7 +79,7 @@ export function CategoriesClient() {
               {GENDERS.map((g) => <option key={g || "none"} value={g}>{g || "All"} </option>)}
             </Select>
           </Field>
-          <div className="flex items-end"><Button onClick={create} loading={busy}>+ Add category</Button></div>
+          <div className="flex items-end sm:col-span-2 lg:col-span-2"><Button onClick={create} loading={busy} className="w-full sm:w-auto"><Plus className="size-4" aria-hidden /> Add category</Button></div>
         </div>
         <p className="mt-2 text-xs text-faint">Slug is generated automatically from the name (e.g. Men Sandals → men-sandals).</p>
       </Card>
@@ -107,8 +108,8 @@ export function CategoriesClient() {
                   <Td className="tabular-nums text-ink-soft">{c.product_count}</Td>
                   <Td><Badge tone={c.status === "active" ? "green" : "neutral"}>{c.status}</Badge></Td>
                   <Td className="text-right">
-                    <IconButton title={c.status === "active" ? "Archive" : "Restore"} onClick={() => toggleArchive(c)}>
-                      {c.status === "active" ? "▽" : "↺"}
+                    <IconButton title={c.status === "active" ? "Archive" : "Restore"} aria-label={c.status === "active" ? `Archive ${c.name}` : `Restore ${c.name}`} onClick={() => toggleArchive(c)}>
+                      {c.status === "active" ? <Archive aria-hidden /> : <ArchiveRestore aria-hidden />}
                     </IconButton>
                   </Td>
                 </tr>

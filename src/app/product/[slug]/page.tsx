@@ -5,14 +5,14 @@ import { ProductRail } from "@/components/product/ProductRail";
 import { RecentlyViewedRail } from "@/components/product/RecentlyViewedRail";
 import { ProductJsonLd } from "@/components/product/ProductJsonLd";
 import { Container, Eyebrow } from "@/components/ui";
-import { relatedProducts, ALL as products } from "@/lib/products";
-import { getStorefrontProductBySlug } from "@/lib/server/catalog";
+import { relatedProducts } from "@/lib/products";
+import { getStorefrontProductBySlug, getStorefrontCatalog } from "@/lib/server/catalog";
 import { brand } from "@/lib/brand";
 import type { Product } from "@/lib/data.gen";
 
-export function generateStaticParams() {
-  return products.map((p) => ({ slug: p.slug }));
-}
+// Admin-managed products don't exist at build time, so the page must render on
+// every request and resolve slugs (and slug-redirects) against the live catalog.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -45,7 +45,8 @@ export default async function ProductPage({
   const product = await getStorefrontProductBySlug(slug);
   if (!product) notFound();
 
-  const related = relatedProducts(product);
+  const catalog = await getStorefrontCatalog();
+  const related = relatedProducts(product, 4, catalog);
 
   return (
     <>

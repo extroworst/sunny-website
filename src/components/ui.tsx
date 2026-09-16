@@ -4,7 +4,10 @@ import { cn } from "@/lib/cn";
 
 export function Container({ className, ...props }: ComponentProps<"div">) {
   return (
-    <div className={cn("mx-auto w-full max-w-[1500px] px-6 sm:px-8 lg:px-14", className)} {...props} />
+    <div
+      className={cn("mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12", className)}
+      {...props}
+    />
   );
 }
 
@@ -12,17 +15,17 @@ export function Eyebrow({ className, children, ...props }: ComponentProps<"p">) 
   return (
     <p
       className={cn(
-        "flex items-center gap-3 font-sans text-[10px] font-bold uppercase tracking-[0.3em] text-ink-soft",
+        "text-[10px] font-bold uppercase tracking-[0.28em] text-ink-soft",
         className
       )}
       {...props}
     >
-      <span className="h-px w-8 bg-sun" aria-hidden />
       {children}
     </p>
   );
 }
 
+/** Compact section header — hierarchy without giant empty gaps. */
 export function SectionHeader({
   eyebrow,
   title,
@@ -43,22 +46,18 @@ export function SectionHeader({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-end justify-between gap-8",
+        "flex flex-wrap items-end justify-between gap-6",
         align === "center" && "flex-col items-center text-center",
         className
       )}
     >
-      <div
-        className={cn(
-          "max-w-3xl min-w-0",
-          align === "center" && "flex w-full flex-col items-center"
-        )}
-      >
-        {eyebrow ? <Eyebrow className={cn("mb-6", dark && "text-fog")}>{eyebrow}</Eyebrow> : null}
+      <div className={cn("min-w-0 max-w-2xl", align === "center" && "flex w-full flex-col items-center")}>
+        {eyebrow ? (
+          <Eyebrow className={cn("mb-3", dark && "text-fog/55")}>{eyebrow}</Eyebrow>
+        ) : null}
         <h2
           className={cn(
-            "font-display text-[clamp(2.6rem,7vw,5.5rem)] uppercase leading-[0.92] tracking-[-0.01em]",
-            align === "center" && "max-w-full",
+            "font-sans text-[clamp(1.75rem,4.2vw,3rem)] font-extrabold uppercase leading-[0.95] tracking-[-0.03em]",
             dark ? "text-fog" : "text-ink"
           )}
         >
@@ -67,8 +66,8 @@ export function SectionHeader({
         {description ? (
           <p
             className={cn(
-              "mt-6 max-w-xl text-[15px] leading-relaxed",
-              dark ? "text-fog/60" : "text-ink-soft"
+              "mt-3 max-w-md text-[14px] leading-relaxed",
+              dark ? "text-fog/55" : "text-ink-soft"
             )}
           >
             {description}
@@ -76,12 +75,7 @@ export function SectionHeader({
         ) : null}
       </div>
       {action ? (
-        <div
-          className={cn(
-            "shrink-0 min-w-0",
-            align === "center" && "flex w-full justify-center sm:w-auto"
-          )}
-        >
+        <div className={cn("shrink-0", align === "center" && "flex w-full justify-center")}>
           {action}
         </div>
       ) : null}
@@ -99,17 +93,16 @@ type BtnProps = {
 ) & { children: ReactNode; className?: string };
 
 const btnBase =
-  "group inline-flex items-center justify-center gap-3 whitespace-nowrap font-sans text-[11px] font-extrabold uppercase tracking-[0.24em] transition-all duration-300";
+  "group inline-flex items-center justify-center gap-2.5 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.22em] transition-colors duration-300";
 const btnSizes = {
-  md: "px-7 py-[15px]",
+  md: "px-7 py-3.5",
   lg: "px-9 py-4",
 };
 const btnVariants = {
   primary: "bg-sun text-white hover:bg-sun-deep",
   dark: "bg-ink text-fog hover:bg-black",
   outline: "border border-ink/70 text-ink hover:bg-ink hover:text-fog",
-  ghost:
-    "border-b border-ink/30 px-0 py-1 tracking-[0.3em] text-ink hover:border-sun hover:text-sun",
+  ghost: "border-b border-ink/25 px-0 py-1 tracking-[0.28em] text-ink hover:border-sun hover:text-sun",
 };
 
 export function Btn({
@@ -121,15 +114,11 @@ export function Btn({
   ...rest
 }: BtnProps) {
   const classes = cn(btnBase, btnSizes[size], btnVariants[variant], className);
-
   const inner = (
     <>
       {children}
       {arrow ? (
-        <span
-          className="text-base leading-none transition-transform duration-300 group-hover:translate-x-1.5"
-          aria-hidden
-        >
+        <span className="transition-transform duration-300 group-hover:translate-x-1" aria-hidden>
           →
         </span>
       ) : null}
@@ -148,6 +137,31 @@ export function Btn({
     <button className={classes} {...(rest as ComponentProps<"button">)}>
       {inner}
     </button>
+  );
+}
+
+export function TextLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "group inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-ink transition-colors hover:text-sun",
+        className
+      )}
+    >
+      {children}
+      <span aria-hidden className="transition-transform duration-300 group-hover:translate-x-1">
+        →
+      </span>
+    </Link>
   );
 }
 
@@ -186,22 +200,5 @@ export function Marquee({
         {cell("b", true)}
       </div>
     </div>
-  );
-}
-
-/** Reusable props for a scroll-driven element */
-export function Swatch({
-  color,
-  className,
-  ...rest
-}: { color: string } & ComponentProps<"span">) {
-  return (
-    <span
-      title={color}
-      aria-hidden
-      className={cn("inline-block h-4 w-4 rounded-full border border-black/15", className)}
-      style={{ backgroundColor: color }}
-      {...rest}
-    />
   );
 }

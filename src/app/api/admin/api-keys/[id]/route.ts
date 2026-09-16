@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, requireAdminMutation } from "@/lib/server/adminAuth";
 import { revokeApiKey, rotateApiKey, deleteApiKeyRecord, ALLOWED_SCOPES, type ApiKeyScope } from "@/lib/server/apiKeys";
+import { logAudit } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -51,5 +52,12 @@ export async function PUT(request: Request, { params }: Ctx) {
     return NextResponse.json({ error: "Confirmation required." }, { status: 422 });
   }
   await deleteApiKeyRecord(id);
+  await logAudit({
+    admin,
+    action: "apikey.deleted",
+    resource: "api-key",
+    resourceId: id,
+    detail: "permanent deletion",
+  });
   return NextResponse.json({ ok: true });
 }

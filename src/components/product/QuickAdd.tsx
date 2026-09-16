@@ -7,6 +7,7 @@ import { Minus, Plus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatSize, formatINR } from "@/lib/format";
 import { useStore } from "@/lib/cart";
+import { isProductSoldOut, sizeAvailable } from "@/lib/products";
 import type { Product } from "@/lib/data.gen";
 
 export type QuickAddState = { product: Product } | null;
@@ -39,12 +40,21 @@ export function QuickAdd({ state, onClose }: { state: QuickAddState; onClose: ()
 
   function submit() {
     if (!product) return;
+    if (isProductSoldOut(product)) {
+      setSizeError(true);
+      return;
+    }
     const chosenSize = needsSize ? size : product.sizes[0] || "One size";
     if (needsSize && !chosenSize) {
       setSizeError(true);
       return;
     }
-    add(product, { size: chosenSize, qty });
+    if (needsSize && !sizeAvailable(product, chosenSize)) {
+      setSizeError(true);
+      return;
+    }
+    const limit = product.stockBySize ? Math.max(1, Math.floor(product.stockBySize[chosenSize] ?? 0)) : qty;
+    add(product, { size: chosenSize, qty: Math.min(qty, limit) });
     setAdded(true);
     window.setTimeout(() => {
       onClose();
@@ -131,25 +141,34 @@ export function QuickAdd({ state, onClose }: { state: QuickAddState; onClose: ()
                     ) : null}
                   </div>
                   <div className="mt-3 grid grid-cols-5 gap-2">
-                    {product.sizes.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => {
-                          setSize(s);
-                          setSizeError(false);
-                        }}
-                        aria-pressed={size === s}
-                        className={cn(
-                          "flex items-center justify-center border py-3 text-[12px] font-bold transition-all duration-200",
-                          size === s
-                            ? "border-ink bg-ink text-fog shadow-[4px_4px_0_0_var(--color-sun)]"
-                            : "border-line-strong text-ink hover:border-ink"
-                        )}
-                      >
-                        {formatSize(s)}
-                      </button>
-                    ))}
+                    {product.sizes.map((s) => {
+                      const available = !product.stockBySize || (product.stockBySize[s] ?? 0) > 0;
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => {
+                            if (!available) return;
+                            setSize(s);
+                            setSizeError(false);
+                          }}
+                          aria-pressed={size === s}
+                          aria-disabled={!available}
+                          disabled={!available}
+                          title={available ? undefined : "Sold out"}
+                          className={cn(
+                            "flex items-center justify-center border py-3 text-[12px] font-bold transition-all duration-200",
+                            !available
+                              ? "cursor-not-allowed border-line-strong/60 text-faint line-through decoration-faint/60"
+                              : size === s
+                                ? "border-ink bg-ink text-fog shadow-[4px_4px_0_0_var(--color-sun)]"
+                                : "border-line-strong text-ink hover:border-ink"
+                          )}
+                        >
+                          {formatSize(s)}
+                        </button>
+                      );
+                    })}
                   </div>
                   <AnimatePresence>
                     {sizeError ? (
@@ -160,7 +179,11 @@ export function QuickAdd({ state, onClose }: { state: QuickAddState; onClose: ()
                         role="alert"
                         className="mt-3 text-[12px] font-bold text-sun"
                       >
-                        Please select a size to add this to your bag.
+                        {isProductSoldOut(product)
+                          ? "This style is sold out."
+                          : size && !sizeAvailable(product, size)
+                            ? "That size is sold out — pick another."
+                            : "Please select a size to add this to your bag."}
                       </motion.p>
                     ) : null}
                   </AnimatePresence>

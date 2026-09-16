@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { Hero } from "@/components/home/Hero";
-import { BrandMarquee } from "@/components/home/BrandMarquee";
-import { NewNow } from "@/components/home/NewNow";
 import { Categories } from "@/components/home/Categories";
-import { Campaign } from "@/components/home/Campaign";
+import { NewNow } from "@/components/home/NewNow";
 import { Bestsellers } from "@/components/home/Bestsellers";
 import { MoveGallery } from "@/components/home/MoveGallery";
 import { Manifesto } from "@/components/home/Manifesto";
-import { FloatSection } from "@/components/home/FloatSection";
 import { Story } from "@/components/home/Story";
-import { SocialStrip } from "@/components/home/SocialStrip";
+import { Featured } from "@/components/home/Featured";
+import { EditorialBanner } from "@/components/home/EditorialBanner";
+import { Newsletter } from "@/components/home/Newsletter";
+import { getStorefrontCatalog } from "@/lib/server/catalog";
 
 export const metadata: Metadata = {
   title: "For Every Move — Shoes, Sliders & Flip-flops",
@@ -22,20 +22,23 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const catalog = await getStorefrontCatalog();
+
   return (
     <>
       <Hero />
-      <BrandMarquee />
-      <NewNow />
       <Categories />
-      <Campaign />
-      <Bestsellers />
+      <NewNow products={catalog} totalCount={catalog.length} />
+      <Bestsellers products={catalog} />
       <MoveGallery />
       <Manifesto />
-      <FloatSection />
       <Story />
-      <SocialStrip />
+      <Featured products={catalog} />
+      <EditorialBanner />
+      <Newsletter />
     </>
   );
 }

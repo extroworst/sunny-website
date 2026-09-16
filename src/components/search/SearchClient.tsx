@@ -2,25 +2,55 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
-import { searchProducts, BESTSELLERS } from "@/lib/products";
 import { ProductCard } from "@/components/product/ProductCard";
+import type { Product } from "@/lib/data.gen";
 
 const SUGGESTIONS = ["Shoes", "Sliders", "Flip-flops", "School shoes", "Crocs", "Kids"];
 
-export function SearchClient({ initialQuery = "" }: { initialQuery?: string }) {
+/**
+ * Search results page. The server pre-renders results (and a popular rail)
+ * from the *merged* catalog (static seed + ACTIVE admin products), and this
+ * client re-queries the public /api/catalog/search endpoint on new submissions
+ * so the result grid always reflects live D1 data.
+ */
+export function SearchClient({
+  initialQuery = "",
+  initialResults = [],
+  popular = [],
+}: {
+  initialQuery?: string;
+  initialResults?: Product[];
+  popular?: Product[];
+}) {
   const router = useRouter();
   const [value, setValue] = useState(initialQuery);
   const [submitted, setSubmitted] = useState(initialQuery);
+  const [results, setResults] = useState(initialResults);
 
-  const results = searchProducts(submitted, 60);
+  // Reflect server-side results when navigation delivers new initialResults.
+  useEffect(() => {
+    setResults(initialResults);
+  }, [initialResults]);
 
-  function run(q: string) {
+  async function run(q: string) {
     const term = q.trim();
     setSubmitted(term);
-    if (term) router.replace(`/search?q=${encodeURIComponent(term)}`);
-    else router.replace("/search");
+    if (!term) {
+      setResults([]);
+      router.replace("/search");
+      return;
+    }
+    router.replace(`/search?q=${encodeURIComponent(term)}`);
+    try {
+      const res = await fetch(`/api/catalog/search?q=${encodeURIComponent(term)}&limit=60`).then((r) =>
+        r.json(),
+      );
+      setResults(res.products ?? []);
+    } catch {
+      setResults([]);
+    }
   }
 
   function onSubmit(e: React.FormEvent) {
@@ -89,9 +119,9 @@ export function SearchClient({ initialQuery = "" }: { initialQuery?: string }) {
           </div>
           <div className="mt-12">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.26em] text-faint">Popular right now</p>
-            <ul className="mt-5 grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
-              {BESTSELLERS.slice(0, 4).map((p) => (
-                <li key={p.id}>
+            <ul className="-mx-5 mt-5 grid grid-cols-2 gap-px bg-line sm:mx-0 sm:grid-cols-3 lg:grid-cols-4">
+              {popular.slice(0, 4).map((p) => (
+                <li key={p.id} className="min-w-0 bg-fog pb-1">
                   <ProductCard product={p} />
                 </li>
               ))}
@@ -130,9 +160,9 @@ export function SearchClient({ initialQuery = "" }: { initialQuery?: string }) {
               Browse everything <ArrowRight className="h-3 w-3" strokeWidth={2.5} />
             </Link>
           </div>
-          <ul className="mt-6 grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
+          <ul className="-mx-5 mt-6 grid grid-cols-2 gap-px bg-line sm:mx-0 sm:grid-cols-3 lg:grid-cols-4">
             {results.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="min-w-0 bg-fog pb-1">
                 <ProductCard product={p} />
               </li>
             ))}

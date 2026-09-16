@@ -6,23 +6,20 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import {
-  ChevronLeft,
-  ChevronRight,
-  Eye,
+  Check,
   Heart,
   Minus,
   Plus,
   ShieldCheck,
   Truck,
-  X,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatINR, formatSize, formatSizeList, formatColor, discountPct } from "@/lib/format";
 import { useStore } from "@/lib/cart";
-import { slugify } from "@/lib/products";
-import { stopScroll, startScroll } from "@/lib/scroll";
+import { slugify, isProductSoldOut, sizeAvailable } from "@/lib/products";
 import { Modal } from "@/components/Modal";
 import { SizeGuide } from "@/components/product/SizeGuide";
+import { ProductGallery } from "@/components/product/ProductGallery";
 import type { Product } from "@/lib/data.gen";
 
 const HELP_PHONE = "+91 98164 22782";
@@ -41,22 +38,26 @@ export function ProductView({ product }: { product: Product }) {
   const router = useRouter();
   const reduce = useReducedMotionConfig();
 
-  const [active, setActive] = useState(0);
   const [size, setSize] = useState(product.sizes[0] ?? "");
   const [qty, setQty] = useState(1);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [pin, setPin] = useState("");
   const [pinState, setPinState] = useState<"idle" | "invalid" | "ok">("idle");
+  const [addedFlash, setAddedFlash] = useState(false);
 
   const [flying, setFlying] = useState(false);
   const [flyFrom, setFlyFrom] = useState<{ x: number; y: number } | null>(null);
   const [flyTo, setFlyTo] = useState<{ x: number; y: number } | null>(null);
 
-  const image = product.images[active] ?? product.image;
   const loved = isWishlisted(product.id);
   const salePct = discountPct(product.mrp ?? 0, product.price);
   const hasSale = salePct > 0;
+  const soldOut = isProductSoldOut(product);
+  const stockFor = (sz: string) =>
+    product.stockBySize ? (product.stockBySize[sz] ?? 0) : Infinity;
+  const sizeInStock = size ? sizeAvailable(product, size) : true;
+  const canBuy = !soldOut && sizeInStock;
+  const saleLabel = hasSale ? `${salePct}% off` : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +79,9 @@ export function ProductView({ product }: { product: Product }) {
     const dst = document.getElementById("cart-btn")?.getBoundingClientRect();
     setFlyFrom({ x: src.left + src.width / 2, y: src.top + src.height / 2 });
     setFlyTo(dst ? { x: dst.left + dst.width / 2, y: dst.top + dst.height / 2 } : { x: 40, y: 40 });
-    add(product, { size, qty });
+    const limit = product.stockBySize ? Math.max(1, Math.floor(stockFor(size))) : qty;
+    add(product, { size, qty: Math.min(qty, limit) });
+    setAddedFlash(true);
     setFlying(true);
     window.setTimeout(() => {
       setFlying(false);
@@ -86,6 +89,7 @@ export function ProductView({ product }: { product: Product }) {
       setFlyTo(null);
       if (openDrawer) setCartOpen(true);
     }, 760);
+    window.setTimeout(() => setAddedFlash(false), 2200);
   }
 
   function handleAdd(e: React.MouseEvent<HTMLButtonElement>) {
@@ -97,29 +101,12 @@ export function ProductView({ product }: { product: Product }) {
     window.setTimeout(() => router.push("/checkout"), 700);
   }
 
-  // Lightbox keyboard controls
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setLightboxOpen(false);
-      if (e.key === "ArrowRight") setActive((i) => (i + 1) % product.images.length);
-      if (e.key === "ArrowLeft") setActive((i) => (i - 1 + product.images.length) % product.images.length);
-    }
-    window.addEventListener("keydown", onKey);
-    stopScroll();
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      startScroll();
-    };
-  }, [lightboxOpen, product.images.length]);
-
   const checkPin = useCallback(() => {
     if (validatePin(pin)) setPinState("ok");
     else setPinState("invalid");
   }, [pin]);
 
   const sizeRange = formatSizeList(product.sizes);
-  const imageCount = product.images.length;
 
   return (
     <div className="mx-auto w-full max-w-[1500px] px-6 pb-36 pt-8 sm:px-8 lg:px-14 lg:pb-24">
@@ -143,75 +130,12 @@ export function ProductView({ product }: { product: Product }) {
       <div className="mt-8 grid gap-12 lg:grid-cols-12 lg:gap-10">
         {/* Gallery */}
         <div className="min-w-0 lg:col-span-8">
-          <div className="relative aspect-square overflow-hidden bg-stage lg:aspect-[4/3]">
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(true)}
-              aria-label={`Open image viewer for ${product.name}`}
-              className="absolute inset-0 z-[1] block cursor-zoom-in"
-            />
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div
-                key={image}
-                initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.04 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute inset-0 pointer-events-none"
-              >
-                <Image
-                  src={image}
-                  alt={product.name}
-                  fill
-                  priority
-                  sizes="(max-width: 1024px) 100vw, 62vw"
-                  className="blend-stage object-contain p-6 sm:p-10"
-                />
-              </motion.div>
-            </AnimatePresence>
-
-            {product.badge ? (
-              <span
-                className={cn(
-                  "absolute left-0 top-0 z-[2] px-4 py-2 text-[10px] font-extrabold uppercase tracking-[0.28em] text-white",
-                  product.badge === "New" ? "bg-sun" : "bg-ink"
-                )}
-              >
-                {product.badge}
-              </span>
-            ) : null}
-            {hasSale ? (
-              <span className="absolute left-0 top-11 z-[2] bg-sun px-4 py-2 text-[10px] font-extrabold uppercase tracking-[0.28em] text-white">
-                {salePct}% off
-              </span>
-            ) : null}
-            {imageCount > 1 ? (
-              <span className="absolute right-4 top-4 z-[2] flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.24em] text-ink-soft">
-                <Eye className="h-3.5 w-3.5" strokeWidth={1.8} />
-                {String(active + 1).padStart(2, "0")} / {String(imageCount).padStart(2, "0")}
-              </span>
-            ) : null}
-          </div>
-
-          {imageCount > 1 ? (
-            <div className="mt-3 flex gap-3 overflow-x-auto pb-1 no-scrollbar">
-              {product.images.map((src, i) => (
-                <button
-                  key={src}
-                  type="button"
-                  onClick={() => setActive(i)}
-                  aria-label={`View image ${i + 1} of ${product.name}`}
-                  aria-pressed={active === i}
-                  className={cn(
-                    "relative aspect-square w-20 shrink-0 overflow-hidden bg-stage transition-all sm:w-24",
-                    active === i ? "ring-2 ring-sun ring-offset-2 ring-offset-fog" : "opacity-70 hover:opacity-100"
-                  )}
-                >
-                  <Image src={src} alt="" fill sizes="96px" className="blend-stage object-contain p-2" />
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <ProductGallery
+            images={product.images.length ? product.images : [product.image]}
+            name={product.name}
+            badge={product.badge}
+            saleLabel={saleLabel}
+          />
         </div>
 
         {/* Purchase panel */}
@@ -337,9 +261,11 @@ export function ProductView({ product }: { product: Product }) {
                 </button>
               </div>
               <p className="text-[11px] leading-snug text-faint">
-              {product.sizes.length
-                ? `In stock — UK ${sizeRange} · dispatched from Himachal Pradesh`
-                : "In stock — dispatched from Himachal Pradesh"}
+              {soldOut
+                ? "Currently sold out — check back soon"
+                : product.sizes.length
+                  ? `In stock — UK ${sizeRange} · dispatched from Himachal Pradesh`
+                  : "In stock — dispatched from Himachal Pradesh"}
               </p>
             </div>
 
@@ -347,16 +273,24 @@ export function ProductView({ product }: { product: Product }) {
               <button
                 type="button"
                 onClick={handleAdd}
-                className="flex-1 border border-ink bg-transparent px-8 py-4 text-[11px] font-extrabold uppercase tracking-[0.24em] text-ink transition-colors hover:bg-ink hover:text-fog"
+                disabled={!canBuy}
+                className="flex-1 border border-ink bg-transparent px-8 py-4 text-[11px] font-extrabold uppercase tracking-[0.24em] text-ink transition-colors disabled:cursor-not-allowed disabled:border-line-strong disabled:text-faint hover:enabled:bg-ink hover:enabled:text-fog"
               >
-                Add to bag
+                {soldOut ? "Sold out" : addedFlash ? (
+                  <span className="inline-flex items-center justify-center gap-2">
+                    <Check className="h-4 w-4" strokeWidth={2.2} /> Added
+                  </span>
+                ) : (
+                  "Add to bag"
+                )}
               </button>
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="flex-1 bg-sun px-8 py-4 text-[11px] font-extrabold uppercase tracking-[0.24em] text-white transition-colors hover:bg-sun-deep"
+                disabled={!canBuy}
+                className="flex-1 bg-sun px-8 py-4 text-[11px] font-extrabold uppercase tracking-[0.24em] text-white transition-colors disabled:cursor-not-allowed disabled:bg-line-strong hover:enabled:bg-sun-deep"
               >
-                Buy now
+                {soldOut ? "Sold out" : "Buy now"}
               </button>
             </div>
 
@@ -457,9 +391,9 @@ export function ProductView({ product }: { product: Product }) {
           <button
             type="button"
             onClick={handleAdd}
-            className="border border-ink px-5 py-3 text-[10px] font-extrabold uppercase tracking-[0.18em] text-ink"
+            className="border border-ink px-5 py-3 text-[10px] font-extrabold uppercase tracking-[0.18em] text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Add to bag{" · "}
+            {soldOut ? "Sold out" : addedFlash ? "Added ✓" : "Add to bag"}{" · "}
             <span className="sr-only"> add to bag</span>
           </button>
           <button
@@ -477,63 +411,6 @@ export function ProductView({ product }: { product: Product }) {
         <SizeGuide product={product} onClose={() => setGuideOpen(false)} />
       </Modal>
 
-      {/* Lightbox */}
-      <AnimatePresence>
-        {lightboxOpen ? (
-          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/95" role="dialog" aria-modal="true" aria-label={`${product.name} image viewer`}>
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(false)}
-              aria-label="Close image viewer"
-              className="absolute right-4 top-4 z-[1] flex h-12 w-12 items-center justify-center rounded-full border border-fog/25 text-fog transition-colors hover:border-fog"
-            >
-              <X className="h-6 w-6" strokeWidth={1.6} />
-            </button>
-
-            {imageCount > 1 ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setActive((i) => (i - 1 + imageCount) % imageCount)}
-                  aria-label="Previous image"
-                  className="absolute left-3 top-1/2 z-[1] flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-fog/25 text-fog transition-colors hover:border-fog sm:left-6"
-                >
-                  <ChevronLeft className="h-6 w-6" strokeWidth={1.6} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActive((i) => (i + 1) % imageCount)}
-                  aria-label="Next image"
-                  className="absolute right-3 top-1/2 z-[1] flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-fog/25 text-fog transition-colors hover:border-fog sm:right-6"
-                >
-                  <ChevronRight className="h-6 w-6" strokeWidth={1.6} />
-                </button>
-              </>
-            ) : null}
-
-            <motion.div
-              key={image}
-              initial={{ opacity: 0, scale: 1.04 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3 }}
-              className="relative h-[80vh] w-[80vw]"
-            >
-              <Image
-                src={image}
-                alt={`${product.name} — image ${active + 1} of ${imageCount}`}
-                fill
-                sizes="80vw"
-                priority
-                className="object-contain"
-              />
-            </motion.div>
-
-            <p className="absolute bottom-5 left-1/2 -translate-x-1/2 text-[10px] font-extrabold uppercase tracking-[0.3em] text-fog/70">
-              {String(active + 1).padStart(2, "0")} / {String(imageCount).padStart(2, "0")}
-            </p>
-          </div>
-        ) : null}
-      </AnimatePresence>
     </div>
   );
 }

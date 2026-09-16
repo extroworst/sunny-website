@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { verifySession } from "@/lib/server/session";
-import { findUserById } from "@/lib/server/db";
-import { isAdminUser } from "@/lib/server/adminAuth";
+import { verifySession, SESSION_COOKIE } from "@/lib/server/session";
+import { resolveAdminFromSubject } from "@/lib/server/adminAuth";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { ToastProvider } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -13,23 +13,25 @@ export default async function AdminDashboardLayout({
   children: React.ReactNode;
 }) {
   const store = await cookies();
-  const token = store.get("sf-session")?.value;
+  const token = store.get(SESSION_COOKIE)?.value;
   if (!token) redirect("/admin/login");
   const session = await verifySession(token);
   if (!session) redirect("/admin/login");
-  const user = await findUserById(session.sub).catch(() => null);
-  if (!user || !isAdminUser(user)) redirect("/admin/login");
+  const user = await resolveAdminFromSubject(session.sub);
+  if (!user) redirect("/admin/login");
 
   return (
-    <AdminShell
-      admin={{
-        firstName: user.first_name,
-        lastName: user.last_name,
-        email: user.email,
-        role: user.role,
-      }}
-    >
-      {children}
-    </AdminShell>
+    <ToastProvider>
+      <AdminShell
+        admin={{
+          firstName: user.first_name,
+          lastName: user.last_name,
+          email: user.email,
+          role: user.role,
+        }}
+      >
+        {children}
+      </AdminShell>
+    </ToastProvider>
   );
 }

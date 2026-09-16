@@ -52,8 +52,8 @@ export function AuditClient() {
         {logs.length === 0 ? (
           <EmptyState title="No log entries" hint="Admin actions will be recorded here." />
         ) : (
-          <div className="max-h-[65vh] overflow-y-auto">
-            <table className="w-full text-sm">
+          <div className="max-h-[65vh] overflow-auto">
+            <table className="w-full min-w-[560px] text-sm">
               <thead className="sticky top-0 bg-porcelain">
                 <tr>
                   <th className="border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">When</th>

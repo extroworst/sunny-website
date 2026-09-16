@@ -32,9 +32,9 @@ export function SettingsClient() {
       <PageHeader title="Settings" description="Store-wide preferences. Saved to D1 and read by the storefront." />
 
       <Card className="max-w-2xl p-4">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {KEYS.map((k) => (
-            <div key={k.key} className={k.area ? "md:col-span-2" : ""}>
+            <div key={k.key} className={k.area ? "sm:col-span-2" : ""}>
               <Field label={k.label} hint={k.hint}>
                 {k.area ? (
                   <Textarea value={settings[k.key] ?? ""} onChange={(e) => set(k.key, e.target.value)} />
@@ -54,6 +54,7 @@ export function SettingsClient() {
         <div className="mt-4">
           <Button
             loading={busy}
+            className="w-full sm:w-auto"
             onClick={async () => {
               setBusy(true);
               try {

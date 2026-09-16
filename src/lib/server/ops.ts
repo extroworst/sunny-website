@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { ensureCatalogSynced } from "./catalogSync";
 import { pbId, nowIso, isInt, slugifyValue } from "./util";
 import { logAudit } from "./audit";
 import type { D1User } from "./db";
@@ -356,6 +357,7 @@ function stripGender(name: string): string {
 }
 
 export async function listCategories(): Promise<CategoryRow[]> {
+  await ensureCatalogSynced();
   const { results } = await db()
     .prepare("SELECT * FROM categories ORDER BY sort ASC")
     .all<CategoryRow>();
@@ -565,6 +567,7 @@ export type DashboardSummary = {
 };
 
 export async function dashboardSummary(): Promise<DashboardSummary> {
+  await ensureCatalogSynced();
   const [today, pending, paid, products, adminProducts, low, out, customers, totalRevenue, lowStockRows] = await Promise.all([
     db().prepare("SELECT COUNT(*) AS c FROM orders WHERE substr(created_at, 1, 10) = ?").bind(new Date().toISOString().slice(0, 10)).first<{ c: number }>(),
     db().prepare("SELECT COUNT(*) AS c FROM orders WHERE fulfillment_status IN ('pending','confirmed','processing')").first<{ c: number }>(),

@@ -4,17 +4,23 @@ import {
   findUserByEmail,
   createUser,
   setUserRole,
+  updateUserPassword,
   db,
 } from "@/lib/server/db";
 import { hashPassword } from "@/lib/server/password";
 import { validEmail } from "@/lib/server/util";
 import { logAudit } from "@/lib/server/audit";
+import { isDevAdminRuntime } from "@/lib/server/demoAdmin";
 
 const DEV_SETUP_KEY = "dev-admin-setup-2026";
 
 function setupKeyConfigured(): string | undefined {
-  const env = getCloudflareContext().env.ADMIN_SETUP_KEY;
-  return (env ?? process.env.ADMIN_SETUP_KEY) || undefined;
+  try {
+    const env = getCloudflareContext().env.ADMIN_SETUP_KEY;
+    return (env ?? process.env.ADMIN_SETUP_KEY) || undefined;
+  } catch {
+    return process.env.ADMIN_SETUP_KEY || undefined;
+  }
 }
 
 function adminCount(): Promise<number> {
@@ -25,24 +31,30 @@ function adminCount(): Promise<number> {
 }
 
 /**
- * Bootstrap the very first administrator (or promote an existing account).
+ * Bootstrap / reset a development administrator.
  *
- * Requires the server-side ADMIN_SETUP_KEY secret (set via
- * `wrangler secret put ADMIN_SETUP_KEY`). Never callable by a normal customer.
- * In local development a fixed dev key is accepted so the admin flow can be
- * tested without Cloudflare secrets.
+ * Requires ADMIN_SETUP_KEY. The hard-coded DEV_SETUP_KEY fallback is ONLY
+ * honored in local/dev runtimes — in production a missing secret must fail
+ * closed instead of exposing a publicly-known bypass key.
+ * When the email already exists, optionally resets the password if provided.
  */
 export async function POST(request: Request) {
-  let body: { email?: string; password?: string; firstName?: string; lastName?: string; setupKey?: string };
+  let body: {
+    email?: string;
+    password?: string;
+    firstName?: string;
+    lastName?: string;
+    setupKey?: string;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const setupKey = setupKeyConfigured() ?? DEV_SETUP_KEY;
+  const setupKey = setupKeyConfigured() ?? (isDevAdminRuntime() ? DEV_SETUP_KEY : undefined);
   const presented = body.setupKey ?? "";
-  if (!presented || presented !== setupKey) {
+  if (!setupKey || !presented || presented !== setupKey) {
     return NextResponse.json({ error: "Invalid setup key." }, { status: 401 });
   }
 
@@ -54,14 +66,24 @@ export async function POST(request: Request) {
   const existing = await findUserByEmail(email);
   if (existing) {
     await setUserRole(existing.id, "ADMIN", 1);
+    const password = body.password ?? "";
+    if (password.length >= 8) {
+      await updateUserPassword(existing.id, await hashPassword(password));
+    }
     await logAudit({
       admin: existing,
       action: "admin.created",
       resource: "admin_user",
       resourceId: existing.id,
-      detail: `Promoted existing account ${email}`,
+      detail: `Promoted existing account ${email}${password.length >= 8 ? " (password reset)" : ""}`,
     });
-    return NextResponse.json({ ok: true, message: "Account promoted to admin." });
+    return NextResponse.json({
+      ok: true,
+      message:
+        password.length >= 8
+          ? "Account promoted to admin and password reset."
+          : "Account promoted to admin.",
+    });
   }
 
   const password = body.password ?? "";
@@ -85,5 +107,9 @@ export async function POST(request: Request) {
     detail: `Created first administrator ${email}`,
   });
 
-  return NextResponse.json({ ok: true, message: "Admin created.", adminCount: await adminCount() });
+  return NextResponse.json({
+    ok: true,
+    message: "Admin created.",
+    adminCount: await adminCount(),
+  });
 }

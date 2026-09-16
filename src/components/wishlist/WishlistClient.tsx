@@ -53,10 +53,10 @@ export function WishlistClient() {
         </p>
       </div>
 
-      <ul className="mt-10 grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
+      <ul className="-mx-6 mt-10 grid grid-cols-2 gap-px bg-line sm:mx-0 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((p) => (
-          <li key={p.id}>
-            <ProductCard product={p} sizes={"44vw"} />
+          <li key={p.id} className="min-w-0 bg-fog pb-1">
+            <ProductCard product={p} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" />
           </li>
         ))}
       </ul>

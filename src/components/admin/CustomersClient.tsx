@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, Card, EmptyState, IconButton, Input, PageHeader, Spinner, Table, Td, Th, useToast } from "./ui";
+import { ChevronRight } from "lucide-react";
+import { api, Card, Dialog, EmptyState, IconButton, Input, PageHeader, Spinner, Table, Td, Th, useToast } from "./ui";
 import { cn } from "@/lib/cn";
 
 type Customer = {
@@ -79,7 +80,7 @@ export function CustomersClient() {
                   <Td className="font-semibold tabular-nums">₹{(c.total_spend ?? 0).toLocaleString("en-IN")}</Td>
                   <Td className="text-right">
                     <span className="text-xs text-ink-soft">{c.last_order_at ? new Date(c.last_order_at).toLocaleDateString() : "—"}</span>
-                    <IconButton title="View" className="ml-2 align-middle" onClick={() => openDetail(c.email)}>›</IconButton>
+                    <IconButton title="View" aria-label={`View ${c.email}`} className="ml-2 align-middle" onClick={() => openDetail(c.email)}><ChevronRight aria-hidden /></IconButton>
                   </Td>
                 </tr>
               ))}
@@ -89,35 +90,31 @@ export function CustomersClient() {
       </Card>
 
       {detail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-night/50" onClick={() => setDetail(null)} />
-          <div className="relative max-h-[85vh] w-full max-w-lg overflow-auto rounded-lg border border-line bg-porcelain p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-lg text-ink">{detail.customer.first_name} {detail.customer.last_name}</h3>
-                <p className="text-xs text-ink-soft">{detail.customer.email} · joined {new Date(detail.customer.created_at).toLocaleDateString()}</p>
-              </div>
-              <IconButton onClick={() => setDetail(null)}>✕</IconButton>
-            </div>
-            <div className="mb-3 flex gap-4 text-sm">
-              <span className="text-ink-soft">{detail.customer.order_count} orders</span>
-              <span className="font-semibold text-ink">₹{(detail.customer.total_spend ?? 0).toLocaleString("en-IN")}</span>
-            </div>
-            {detail.orders.length === 0 ? (
-              <EmptyState title="No orders" />
-            ) : (
-              <ul className="divide-y divide-line text-sm">
-                {detail.orders.map((o) => (
-                  <li key={o.id} className="flex items-center justify-between py-2">
-                    <span className={cn("font-semibold text-ink")}>#{o.order_id}</span>
-                    <span className="text-xs text-faint">{new Date(o.created_at).toLocaleDateString()}</span>
-                    <span className="tabular-nums text-ink-soft">₹{(o.total ?? 0).toLocaleString("en-IN")} · {o.payment_status}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+        <Dialog
+          open
+          onClose={() => setDetail(null)}
+          title={`${detail.customer.first_name} ${detail.customer.last_name}`}
+          subtitle={`${detail.customer.email} · joined ${new Date(detail.customer.created_at).toLocaleDateString()}`}
+          wide
+        >
+          <div className="mb-3 flex gap-4 text-sm">
+            <span className="text-ink-soft">{detail.customer.order_count} orders</span>
+            <span className="font-semibold tabular-nums text-ink">₹{(detail.customer.total_spend ?? 0).toLocaleString("en-IN")}</span>
           </div>
-        </div>
+          {detail.orders.length === 0 ? (
+            <EmptyState title="No orders" />
+          ) : (
+            <ul className="divide-y divide-line text-sm">
+              {detail.orders.map((o) => (
+                <li key={o.id} className="flex items-center justify-between gap-2 py-2">
+                  <span className={cn("font-semibold text-ink")}>#{o.order_id}</span>
+                  <span className="shrink-0 text-xs text-faint">{new Date(o.created_at).toLocaleDateString()}</span>
+                  <span className="shrink-0 tabular-nums text-ink-soft">₹{(o.total ?? 0).toLocaleString("en-IN")} · {o.payment_status}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Dialog>
       )}
     </div>
   );

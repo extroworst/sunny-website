@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-export const runtime = "edge";
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 /**
  * Serve product images from the R2 bucket. Keys are content-addressed-ish

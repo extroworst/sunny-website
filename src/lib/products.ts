@@ -84,12 +84,12 @@ function searchHaystack(p: Product): string {
     .toLowerCase();
 }
 
-export function searchProducts(q: string, limit = 8): Product[] {
+export function searchProducts(q: string, limit = 8, list: readonly Product[] = ALL): Product[] {
   const term = q.trim().toLowerCase();
   if (!term) return [];
   const kw = SEARCH_KEYWORDS[term] ?? SEARCH_KEYWORDS[Object.keys(SEARCH_KEYWORDS).find((k) => k.includes(term)) ?? ""] ?? null;
 
-  const scored = ALL.map((p) => {
+  const scored = list.map((p) => {
     const hay = searchHaystack(p);
     const kwHay = kw ? [p.type.toLowerCase(), p.gender.toLowerCase(), ...p.colors, SEARCH_KEYWORDS[p.type.toLowerCase()] ?? ""].join(" ").toLowerCase() : "";
     let score = hay.includes(term) ? 10 : 0;
@@ -105,8 +105,8 @@ export function searchProducts(q: string, limit = 8): Product[] {
   return scored.slice(0, limit).map((x) => x.p);
 }
 
-export function relatedProducts(product: Product, limit = 4): Product[] {
-  const scored = ALL.map((p) => {
+export function relatedProducts(product: Product, limit = 4, list: readonly Product[] = ALL): Product[] {
+  const scored = list.map((p) => {
     if (p.id === product.id) return { p, score: -Infinity };
     let score = 0;
     if (p.type === product.type && p.gender === product.gender) score += 100;
@@ -129,6 +129,23 @@ export function productsByIds(ids: number[]): Product[] {
   return ids.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
 }
 
+/**
+ * Availability helpers. Static catalog products have no stock model and are
+ * always available; admin-managed products carry an optional `stockBySize`
+ * map and respect real D1 variant inventory.
+ */
+export function isProductSoldOut(p: Product): boolean {
+  if (!p.stockBySize) return false;
+  const values = Object.values(p.stockBySize);
+  return values.length === 0 || values.every((v) => v <= 0);
+}
+
+export function sizeAvailable(p: Product, size: string): boolean {
+  if (!p.stockBySize) return true;
+  const stock = p.stockBySize[size];
+  return typeof stock === "number" && stock > 0;
+}
+
 export const allGenders: ProductGender[] = ["Men", "Women", "Kids"];
 
 export const allTypes = [...new Set(ALL.map((p) => p.type))].sort();
@@ -148,7 +165,9 @@ export function countForType(type: string, gender?: ProductGender): number {
 }
 
 export function countForGender(gender: ProductGender): number {
-  return ALL.filter((p) => p.gender === gender).length;
+  // Match shop URL results for /shop?gender=… (includes type-group rules).
+  const key = gender.toLowerCase() as "men" | "women" | "kids";
+  return filterProducts({ gender: key }).length;
 }
 
 /* ------------------------------ Filtering ------------------------------ */

@@ -1,44 +1,47 @@
 import Link from "next/link";
-import { BESTSELLERS } from "@/lib/products";
+import type { Product } from "@/lib/data.gen";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ScrollRail } from "@/components/product/ScrollRail";
-import { Container, SectionHeader } from "@/components/ui";
+import { RAIL_CTA, RAIL_ITEM } from "@/components/product/density";
+import { Container, SectionHeader, TextLink } from "@/components/ui";
 
-export function Bestsellers() {
+export function Bestsellers({ products }: { products: Product[] }) {
+  const loved = products
+    .filter((p) => p.bestseller)
+    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || b.id - a.id)
+    .slice(0, 8);
+
   return (
-    <section className="bg-paper py-28 sm:py-36">
+    <section className="bg-fog py-10 sm:py-16 lg:py-24">
       <Container>
         <SectionHeader
           eyebrow="Most loved"
           title="Bestsellers."
-          description="The pairs the Sunny community reaches for again and again."
-          action={
-            <Link
-              href="/shop?group=bestsellers"
-              className="text-[11px] font-extrabold uppercase tracking-[0.26em] text-ink underline-offset-4 hover:text-sun hover:underline"
-            >
-              All bestsellers →
-            </Link>
-          }
+          description="The pairs everyone keeps coming back to."
+          action={<TextLink href="/shop?group=bestsellers">All bestsellers</TextLink>}
         />
       </Container>
 
-      <ScrollRail ariaLabel="Bestsellers" className="mt-10 items-stretch gap-6 px-6 sm:px-8 lg:gap-10 lg:px-14">
-        {BESTSELLERS.slice(0, 8).map((p, i) => (
-          <div key={p.id} className="w-[72vw] shrink-0 snap-start sm:w-[42vw] lg:w-[24vw]">
+      <ScrollRail ariaLabel="Bestsellers" className="mt-8 sm:mt-10">
+        {loved.map((p, i) => (
+          <div key={p.id} className={RAIL_ITEM}>
             <ProductCard product={p} priority={i < 2} />
           </div>
         ))}
-        <div className="flex w-[60vw] shrink-0 snap-start items-center sm:w-[30vw] lg:w-[18vw]">
+        {loved.length === 0 ? (
+          <p className={`${RAIL_ITEM} flex h-40 items-center px-5 text-sm text-ink-soft`}>
+            Bestsellers are on the way.
+          </p>
+        ) : null}
+        <div className={RAIL_CTA}>
           <Link
             href="/shop?group=bestsellers"
-            data-cursor="view"
-            className="group inline-flex items-center gap-5 font-display text-3xl uppercase leading-none tracking-tight text-ink sm:text-5xl"
+            className="group inline-flex items-center gap-3 text-[13px] font-extrabold uppercase tracking-[0.18em] text-ink"
           >
             Shop the best
             <span
               aria-hidden
-              className="flex h-16 w-16 items-center justify-center rounded-full border border-ink/25 font-display text-3xl transition-all duration-300 group-hover:rotate-45 group-hover:border-transparent group-hover:bg-sun group-hover:text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-ink/20 transition-all duration-300 group-hover:border-transparent group-hover:bg-sun group-hover:text-white"
             >
               →
             </span>

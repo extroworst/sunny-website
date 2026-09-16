@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireAdminMutation } from "@/lib/server/adminAuth";
-import { setProductStatus, type AdminProductStatus } from "@/lib/server/adminProducts";
+import {
+  setProductStatus,
+  publishImageBlock,
+  type AdminProductStatus,
+} from "@/lib/server/adminProducts";
 import { logAudit } from "@/lib/server/audit";
 import { db } from "@/lib/server/db";
 
@@ -36,6 +40,14 @@ export async function POST(request: Request) {
     case "archive":
     case "activate": {
       const status: AdminProductStatus = action === "archive" ? "archived" : "active";
+      if (action === "activate") {
+        for (const id of ids) {
+          const block = await publishImageBlock(id);
+          if (block) {
+            return NextResponse.json({ error: block, productId: id }, { status: 422 });
+          }
+        }
+      }
       for (const id of ids) await setProductStatus(id, status);
       break;
     }

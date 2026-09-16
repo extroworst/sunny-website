@@ -11,7 +11,7 @@ import {
   capitalize,
   type SortKey,
 } from "@/lib/products";
-import { formatColor } from "@/lib/format";
+import { formatColor, formatSize } from "@/lib/format";
 import { ProductCard } from "@/components/product/ProductCard";
 import { Reveal } from "@/components/Reveal";
 import { Modal } from "@/components/Modal";
@@ -141,8 +141,11 @@ export function ShopClient({
     () => [...new Set(allProducts.map((p) => p.type))].sort(),
     [allProducts],
   );
+  // Size options are normalized with formatSize so the committed filter value
+  // matches what filterProducts compares (formatSize(size) === filter).
+  // Raw catalog sizes ("6 UK", "11UK_ K") would otherwise never match.
   const allSizeOptions = useMemo(
-    () => [...new Set(allProducts.flatMap((p) => p.sizes))].sort(
+    () => [...new Set(allProducts.flatMap((p) => p.sizes).map((s) => formatSize(s)))].sort(
       (a, b) => Number(a.match(/\d+/) ?? 0) - Number(b.match(/\d+/) ?? 0) || a.localeCompare(b),
     ),
     [allProducts],
@@ -334,10 +337,28 @@ export function ShopClient({
         </div>
       </div>
 
-      {/* Compact sticky filter / sort toolbar */}
-      <div className="sticky top-16 z-30 mt-8 border-y border-line bg-fog bg-opacity-90 backdrop-blur-md">
+      {/* Sticky discovery: gender context + filter / sort */}
+      <div className="sticky top-[4.75rem] z-30 mt-8 border-y border-line bg-fog/90 backdrop-blur-md supports-[backdrop-filter]:bg-fog/80">
         <div className="mx-auto w-full max-w-[1500px] px-6 sm:px-8 lg:px-14">
-          <div className="flex min-h-[52px] items-center justify-between gap-3 py-2">
+          <div className="flex gap-2 overflow-x-auto py-2.5 no-scrollbar" role="navigation" aria-label="Shop by gender">
+            {GENDERS.map((g) => (
+              <button
+                key={g.key || "all"}
+                type="button"
+                onClick={() => updateParams({ gender: g.key })}
+                aria-pressed={state.gender === g.key}
+                className={cn(
+                  "inline-flex min-h-10 shrink-0 items-center rounded-full border px-4 text-[11px] font-extrabold uppercase tracking-[0.16em] transition-colors",
+                  state.gender === g.key
+                    ? "border-ink bg-ink text-fog"
+                    : "border-ink/15 text-ink-soft hover:border-ink hover:text-ink"
+                )}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex min-h-[52px] items-center justify-between gap-3 border-t border-line py-2">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -653,34 +674,48 @@ function ResultsGrid({
   if (shown.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-28 text-center">
-        <p className="font-display text-4xl uppercase leading-none tracking-tight text-ink">No products found</p>
-        <p className="mt-4 max-w-sm text-sm text-ink-soft">Try changing your filters.</p>
-        <button
-          type="button"
-          onClick={onClear}
-          className="mt-7 inline-flex min-h-12 items-center gap-2 bg-ink px-8 text-[11px] font-extrabold uppercase tracking-[0.24em] text-fog transition-colors hover:bg-sun focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sun"
-        >
-          <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} /> Reset filters
-        </button>
+        <p className="font-display text-4xl uppercase leading-none tracking-tight text-ink">
+          No products found
+        </p>
+        <p className="mt-4 max-w-sm text-sm text-ink-soft">
+          Nothing matches these filters. Try another size, clear filters, or browse the full collection.
+        </p>
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={onClear}
+            className="inline-flex min-h-12 items-center gap-2 bg-ink px-8 text-[11px] font-extrabold uppercase tracking-[0.24em] text-fog transition-colors hover:bg-sun focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sun"
+          >
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} /> Clear all filters
+          </button>
+          <a
+            href="/shop"
+            className="inline-flex min-h-12 items-center border border-ink px-8 text-[11px] font-extrabold uppercase tracking-[0.24em] text-ink transition-colors hover:bg-ink hover:text-fog"
+          >
+            View all products
+          </a>
+        </div>
       </div>
     );
   }
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-7">
-        {shown.map((p, i) => (
-          <div key={p.id} className="min-w-0">
-            <Reveal y={20} className="h-full">
-              <ProductCard
-                product={p}
-                index={i + 1}
-                sizes="(max-width: 640px) 55vw, (max-width: 1024px) 34vw, 23vw"
-                priority={i < 4}
-              />
-            </Reveal>
-          </div>
-        ))}
+      <div className="-mx-6 sm:mx-0">
+        <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-4">
+          {shown.map((p, i) => (
+            <div key={p.id} className="min-w-0 bg-fog pb-1">
+              <Reveal y={20} className="h-full">
+                <ProductCard
+                  product={p}
+                  index={i + 1}
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                  priority={i < 4}
+                />
+              </Reveal>
+            </div>
+          ))}
+        </div>
       </div>
 
       {hasMore ? <div ref={sentinelRef} className="h-24" aria-hidden /> : null}
