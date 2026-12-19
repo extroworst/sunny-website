@@ -4,6 +4,8 @@ A full-stack footwear storefront and admin portal for **Sunny Footwear**, built 
 
 **🌐 Live website:** [https://sunny-footwear.extroworst.workers.dev/](https://sunny-footwear.extroworst.workers.dev/)
 
+**🔐 Admin / back end:** [https://sunny-footwear.extroworst.workers.dev/admin/login](https://sunny-footwear.extroworst.workers.dev/admin/login)
+
 **Repository:** [https://github.com/extroworst/sunny-website](https://github.com/extroworst/sunny-website)
 
 ---
@@ -22,6 +24,8 @@ A full-stack footwear storefront and admin portal for **Sunny Footwear**, built 
 - SEO: `robots.txt` and a dynamic sitemap built from the active product catalog
 
 ### Admin portal (`/admin`)
+
+Live at [https://sunny-footwear.extroworst.workers.dev/admin/login](https://sunny-footwear.extroworst.workers.dev/admin/login). Sign in with an admin account — storefront customer accounts cannot access this area.
 
 - Session-protected dashboard with role checks (`ADMIN` + active)
 - Product management: create/edit, status changes, bulk actions, merchandising (bestsellers, new arrivals, priority)
