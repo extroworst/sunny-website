@@ -115,7 +115,7 @@ export function StatCard({
   const body = (
     <>
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">{label}</p>
-      <p className={cn("mt-2 text-2xl font-bold tabular-nums", accent ? "text-sun" : "text-ink")}>{value}</p>
+      <div className={cn("mt-2 text-2xl font-bold tabular-nums", accent ? "text-sun" : "text-ink")}>{value}</div>
       {hint && <p className="mt-1 text-xs text-ink-soft">{hint}</p>}
     </>
   );
