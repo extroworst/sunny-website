@@ -32,14 +32,15 @@ export default async function AdminLoginPage() {
           <p className="mt-1 text-sm text-ink-soft">Sign in to manage the store</p>
         </div>
         <div className="rounded-lg border border-line bg-porcelain p-6 shadow-sm">
-          <LoginForm />
+          <LoginForm devPasswordless={showDevHint} />
           {devEmail ? (
             <p className="mt-4 rounded-md bg-stage px-3 py-2 text-[11px] leading-relaxed text-ink-soft">
               Local development admin email:{" "}
               <span className="font-semibold text-ink">{devEmail}</span>
               <br />
-              Password is set in <span className="font-semibold text-ink">.dev.vars</span>{" "}
-              (<code>ADMIN_DEV_PASSWORD</code>). Seed with{" "}
+              Leave the password blank to sign in locally, or use{" "}
+              <code>ADMIN_DEV_PASSWORD</code> from{" "}
+              <span className="font-semibold text-ink">.dev.vars</span>. Seed with{" "}
               <code>node scripts/seed-dev-admin.mjs</code>.
             </p>
           ) : null}

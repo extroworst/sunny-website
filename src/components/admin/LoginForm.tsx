@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, Field } from "./ui";
 
-export function LoginForm() {
+export function LoginForm({ devPasswordless = false }: { devPasswordless?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,12 +48,12 @@ export function LoginForm() {
           placeholder="admin@sunnyfootwear.demo"
         />
       </Field>
-      <Field label="Password">
+      <Field label={devPasswordless ? "Password (optional in local dev)" : "Password"}>
         <div className="relative">
           <Input
             type={show ? "text" : "password"}
             autoComplete="current-password"
-            required
+            required={!devPasswordless}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"

@@ -4,12 +4,17 @@ import { createSession, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/server/ses
 import { findUserByEmail } from "@/lib/server/db";
 import { isAdminUser } from "@/lib/server/adminAuth";
 import { logAudit } from "@/lib/server/audit";
+import { getDevAdminEmail, isDevAdminRuntime } from "@/lib/server/demoAdmin";
 
 type Body = { email?: string; password?: string };
 
 /**
  * Admin sign-in via the shared users table (same D1 DB as the storefront).
- * Requires role = ADMIN and is_active = 1. No credential bypass.
+ * Requires role = ADMIN and is_active = 1.
+ *
+ * Local dev only: a blank password is accepted for the configured dev admin
+ * email so testing doesn't depend on a seeded password. Production always
+ * verifies the real password — isDevAdminRuntime() is false there.
  */
 export async function POST(request: Request) {
   let body: Body;
@@ -21,9 +26,12 @@ export async function POST(request: Request) {
 
   const email = body.email?.trim().toLowerCase() ?? "";
   const password = body.password ?? "";
-  if (!email || !password) {
+  if (!email) {
     return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
   }
+
+  const allowBlankPasswordInDev =
+    isDevAdminRuntime() && password === "" && email === getDevAdminEmail();
 
   let user;
   try {
@@ -36,7 +44,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!user || !(await verifyPassword(password, user.password_hash))) {
+  if (!user || (!allowBlankPasswordInDev && !(await verifyPassword(password, user.password_hash)))) {
     return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
   }
 

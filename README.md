@@ -119,7 +119,7 @@ Set `ADMIN_DEV_EMAIL` and `ADMIN_DEV_PASSWORD` in `.dev.vars`, then:
 node scripts/seed-dev-admin.mjs
 ```
 
-### 5. Run locally
+The seeded account must exist in local D1 with the `ADMIN` role. In local dev you can leave the password blank when signing in at `/admin/login` — this bypass is gated by `NEXTJS_ENV=development`/`test` and never applies in production.
 
 ```bash
 npm run dev
