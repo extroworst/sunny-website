@@ -54,8 +54,8 @@ A full-stack footwear storefront and admin portal for **Sunny Footwear**, built 
 ├── scripts/               # Data generation, admin seeding and QA scripts
 ├── src/
 │   ├── app/               # App Router pages and API routes
-│   │   ├── (storefront)   # Home, shop, product, cart, checkout, account, ...
-│   │   ├── admin/         # Admin login and protected dashboard pages
+│   │   ├── shop/ product/ cart/ account/ ...  # Storefront pages at the app root
+│   │   ├── admin/         # Admin login and protected (dashboard) pages
 │   │   └── api/           # Auth, catalog search, orders and admin APIs
 │   ├── components/        # Site, home, product, cart, account and admin UI
 │   └── lib/
